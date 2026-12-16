@@ -71,6 +71,9 @@ fun TestGridGestures(t: ^testing.Test) {
 	Pointer(s, 0, 0, 36.0, 33.0, false)
 	Pointer(s, 2, 0, 36.0, 33.0, false)
 	t.Assert(s.song.Note(3, 0, 0) > 0 && s.song.Note(3, 0, 1) > 0)
+	Pointer(s, 1, 1, 46.0, 33.0, false)
+	Pointer(s, 3, 1, 46.0, 33.0, false)
+	t.Equal(s.song.Note(3, 0, 2), 0)
 	Undo(s, false)
 	t.Equal(s.song.Note(3, 0, 0), 0)
 }
@@ -84,17 +87,21 @@ fun TestLive(t: ^testing.Test) {
 	Action(s, RECORD, 0)
 	t.Assert(s.playing && s.recording)
 	t.Assert(Key(s, 65, true, false, false))
-	t.Assert(s.song.Note(0, 24, 0) > 0)
+	t.Equal(s.pending, 1)
 	Finger(s, 1, 60, 90)
 	t.Equal(s.held[60], 2)
 	Action(s, OCTAVE, 1)
 	_ = Key(s, 65, false, false, false)
 	t.Equal(s.held[60], 1)
+	s.step = 3
+	s.fraction = 0.78
 	Finger(s, 1, 0, 0)
+	t.Equal(s.pending, 0)
+	t.Equal(s.song.Note(0, 24, 0) & 255, 4)
 	t.Equal(s.held[60], 0)
 	t.Equal(s.commands[(s.count - 1) * 4], audio.OFF)
 	_ = Key(s, 49, true, false, false)
-	t.Assert(s.song.Note(3, 0, 0) > 0)
+	t.Assert(s.song.Note(3, 0, 4) > 0)
 	Stop(s)
 	t.Assert(!s.playing && !s.recording)
 }
@@ -114,4 +121,48 @@ fun TestArrangement(t: ^testing.Test) {
 	t.Equal(s.song.Note(0, 33, 0), 0)
 	s.song.Seal()
 	t.Assert(s.song.Valid())
+}
+
+@Test
+fun TestRecordLoop(t: ^testing.Test) {
+	let s = New()
+	defer Dispose(s)
+	Action(s, DEMO, 3)
+	SetTrack(s, 2)
+	t.Equal(s.octave, 2)
+	Action(s, RECORD, 0)
+	s.step = 62
+	_ = Key(s, 65, true, false, false)
+	s.cycle = 1
+	s.step = 2
+	SetTrack(s, 1)
+	_ = Key(s, 65, false, false, false)
+	t.Equal(s.song.Note(2, 0, 62) & 255, 2)
+	t.Equal(s.song.Note(2, 0, 0) & 255, 2)
+	t.Equal(s.pending, 0)
+	t.Equal(s.octave, 3)
+	_ = Key(s, 65, true, false, false)
+	_ = Key(s, 68, true, false, false)
+	s.step = 5
+	Stop(s)
+	t.Equal(s.pending, 0)
+	t.Equal(s.song.Note(1, 12, 2) & 255, 3)
+	t.Equal(s.song.Note(1, 16, 2) & 255, 3)
+	StageSave(s)
+	t.Assert(s.staging.Valid())
+}
+
+@Test
+fun TestSlideAcrossKeys(t: ^testing.Test) {
+	let s = New()
+	defer Dispose(s)
+	_ = Zone(s, model.Rect(10.0, 10.0, 18.0, 60.0), KEY, 60)
+	_ = Zone(s, model.Rect(30.0, 10.0, 18.0, 60.0), KEY, 62)
+	Pointer(s, 1, 2, 19.0, 30.0, false)
+	Pointer(s, 0, 2, 29.0, 30.0, false)
+	Pointer(s, 0, 2, 31.0, 30.0, false)
+	t.Equal(s.held[60], 0)
+	t.Equal(s.held[62], 1)
+	Pointer(s, 2, 2, 31.0, 30.0, false)
+	t.Equal(s.held[62], 0)
 }

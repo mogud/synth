@@ -228,7 +228,21 @@ internal fun Pointer(s: ^Session, kind: I32, slot: I32, x: F64, y: F64, right: B
 		s.sliding[slot] = false
 		Finger(s, slot, 0, 0)
 		if s.capture == slot {
-			Finish(s)
+			if kind == 3 {
+				// 浏览器接手竖向滚动时不把触碰过的格子记作一次编辑。
+				if s.target.action != CLIP {
+					s.song.CopyFrom(At(s, s.index))
+					if s.target.action == VELOCITY {
+						s.velocity = s.startValue
+					}
+					s.selected = -1
+					Changed(s)
+				}
+				s.capture = -1
+				s.drag = 0
+			} else {
+				Finish(s)
+			}
 		}
 		return
 	}

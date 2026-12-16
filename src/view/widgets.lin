@@ -132,6 +132,7 @@ fun FieldValue(s: ^st.Session, field: I32, n: I32) -> String {
 	if field == model.ATTACK || field == model.DECAY || field == model.RELEASE {
 		return s.millis[n]
 	}
+	if field == model.PAN && n == 0 { return "居中" }
 	if field == model.DETUNE || field == model.PAN {
 		return s.digits[math.AbsI64(n as I64)]
 	}
@@ -143,7 +144,7 @@ fun Field(c: gfx.Canvas, s: ^st.Session, r: model.Box, label: String, track: I32
 	let value = s.song.Get(id)
 	let title = R(r.x + 3.0, r.y, r.w - 6.0, 20.0)
 	Text(c, title, label, 13, 500, SOFT)
-	if field == model.PAN || field == model.DETUNE {
+	if field == model.PAN && value != 0 || field == model.DETUNE {
 		let signed = if field == model.PAN {
 			if value < 0 {
 				"L"

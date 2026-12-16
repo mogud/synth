@@ -30,6 +30,7 @@ async function start() {
   const read = ui.Read
   const words = index => new Int32Array(ui.memory.buffer, read(index), read(1))
   const slots = new Map()
+  const taps = new Map()
   let w, h, compact, revision = -1, last = 0, dirty = true
   const output = new Output(audio, (meters, rate) => {
     new Float32Array(ui.memory.buffer, read(3), read(4)).set(meters)
@@ -150,11 +151,23 @@ async function start() {
       while (Array.from(slots.values()).includes(slot)) slot++
       if (slot >= 16) return
       slots.set(event.pointerId, slot)
+      if (event.pointerType === 'touch' && !ui.Continuous(...point(event))) {
+        taps.set(event.pointerId, point(event))
+      }
       canvas.setPointerCapture(event.pointerId)
       canvas.focus({ preventScroll: true })
     }
     const slot = slots.get(event.pointerId)
     if (slot === undefined && (kind !== 0 || slots.size || event.pointerType === 'touch')) return
+    const start = taps.get(event.pointerId)
+    if (start) {
+      if (kind < 2) return
+      taps.delete(event.pointerId)
+      const end = point(event)
+      if (kind === 2 && Math.hypot(start[0] - end[0], start[1] - end[1]) < 14) {
+        ui.Pointer(1, slot, ...start, 0)
+      }
+    }
     ui.Pointer(kind, slot ?? 0, ...point(event), +(event.button === 2))
     if (kind >= 2) slots.delete(event.pointerId)
     flush()
@@ -191,6 +204,7 @@ async function start() {
   window.addEventListener('keyup', e => key(e, false))
   window.addEventListener('blur', () => {
     slots.clear()
+    taps.clear()
     ui.Blur()
     flush()
   })

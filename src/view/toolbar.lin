@@ -5,7 +5,7 @@ import src.studio as st
 fun Project(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 	let over = Touch(c, s, r, st.DIALOG, st.LIBRARY)
 	Text(c, R(r.x + 10.0, r.y, r.w - 33.0, r.h), model.SongName(s.song.Get(model.SONG)), 15, 600, if over { MINT } else { INK })
-	if s.dirty {
+	if s.dirty || s.pending > 0 {
 		c.Dot(r.x + 80.0, r.Cy(), 3.0, GOLD, 1.0)
 	}
 	Chev(c, r.Right() - 14.0, r.Cy(), 3, DIM)

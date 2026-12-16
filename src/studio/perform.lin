@@ -14,11 +14,39 @@ internal fun KeyLabel(offset: I32) -> String {
 	names[offset]
 }
 
-fun WriteNote(s: ^Session, track: I32, row: I32, velocity: I32) {
-	if !s.recording || !s.playing { return }
-	let step = (s.step + if s.fraction > 0.5 { 1 } else { 0 }) % s.song.Steps()
-	s.song.Put(track, row, step, if track == 3 { 1 } else { 2 }, velocity)
+// 旋律先记按下位置，最后一个输入源松开时提交。以累计循环数处理跨小节和跨循环录入。
+internal struct Take {
+	internal active: Bool
+	internal track: I32
+	internal start: I32
+	internal velocity: I32
+}
+
+internal fun Position(s: ^Session) -> I32 {
+	s.cycle * s.song.Steps() + s.step + if s.fraction >= 0.5 { 1 } else { 0 }
+}
+
+fun FinishNote(s: ^Session, key: I32) {
+	let take = s.takes[key]
+	if !take.active { return }
+	let steps = s.song.Steps()
+	let start = take.start % steps
+	let len = model.Limit(Position(s) - take.start, 1, steps)
+	let first = model.Limit(len, 1, steps - start)
+	s.song.Put(take.track, key - model.LOW, start, first, take.velocity)
+	if len > first {
+		s.song.Put(take.track, key - model.LOW, 0, len - first, take.velocity)
+	}
+	s.takes[key].active = false
+	s.pending -= 1
 	Commit(s)
+}
+
+fun FinishTakes(s: ^Session) {
+	if s.pending == 0 { return }
+	for i in 36..96 {
+		FinishNote(s, i as I32)
+	}
 }
 
 fun Hold(s: ^Session, key: I32, velocity: I32) {
@@ -26,7 +54,15 @@ fun Hold(s: ^Session, key: I32, velocity: I32) {
 	s.held[key] += 1
 	if s.held[key] == 1 {
 		Emit(s, audio.NOTE, s.melody, key, velocity)
-		WriteNote(s, s.melody, key - model.LOW, velocity)
+		if s.recording && s.playing && key >= model.LOW && key <= model.HIGH {
+			s.takes[key] = Take{
+				active: true
+				track: s.melody
+				start: Position(s)
+				velocity: velocity
+			}
+			s.pending += 1
+		}
 	}
 }
 
@@ -34,6 +70,7 @@ fun Lift(s: ^Session, key: I32) {
 	if key <= 0 || key > 96 || s.held[key] == 0 { return }
 	s.held[key] -= 1
 	if s.held[key] == 0 {
+		FinishNote(s, key)
 		Emit(s, audio.OFF, 0, key, 0)
 	}
 }
@@ -47,10 +84,14 @@ internal fun Finger(s: ^Session, slot: I32, key: I32, velocity: I32) {
 
 internal fun HitDrum(s: ^Session, row: I32) {
 	Emit(s, audio.PREVIEW, 3, row, s.velocity)
-	WriteNote(s, 3, row, s.velocity)
+	if s.recording && s.playing {
+		s.song.Put(3, row, Position(s) % s.song.Steps(), 1, s.velocity)
+		Commit(s)
+	}
 }
 
 internal fun Release(s: ^Session) {
+	FinishTakes(s)
 	s.held = Array.Zero()
 	s.fingers = Array.Zero()
 	s.sliding = Array.Zero()

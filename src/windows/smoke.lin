@@ -44,7 +44,7 @@ internal fun Preview(dev: gfx.Device, s: ^st.Session, path: String, tab: I32) ->
 	let e = audio.New(48000)
 	defer audio.Dispose(e)
 	e.playing = true
-	for i in 0..19 {
+	for i in 0..14 {
 		audio.Render(e, 2048)
 	}
 	audio.Render(e, 1862)

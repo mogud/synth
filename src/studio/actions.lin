@@ -58,7 +58,9 @@ internal fun SetTab(s: ^Session, tab: I32) {
 internal fun SetTrack(s: ^Session, track: I32) {
 	s.track = track
 	if track != 3 {
+		s.octaves[s.melody] = s.octave
 		s.melody = track
+		s.octave = s.octaves[track]
 	}
 	if s.tab != ARRANGE {
 		if track == 3 {
@@ -75,6 +77,7 @@ internal fun Stop(s: ^Session) {
 	s.playing = false
 	s.recording = false
 	s.step = 0
+	s.cycle = 0
 	s.fraction = 0.0
 	s.offset = 0
 	s.follow = true
@@ -82,6 +85,7 @@ internal fun Stop(s: ^Session) {
 }
 
 fun Toggle(s: ^Session) {
+	FinishTakes(s)
 	s.playing = !s.playing
 	if s.playing {
 		Emit(s, audio.PLAY, 0, 0, 0)
@@ -92,6 +96,8 @@ fun Toggle(s: ^Session) {
 }
 
 internal fun Seek(s: ^Session, step: I32) {
+	FinishTakes(s)
+	s.cycle = 0
 	s.step = model.Limit(step, 0, s.song.Steps() - 1)
 	s.fraction = 0.0
 	s.offset = s.step / Visible(s) * Visible(s)
@@ -106,6 +112,7 @@ fun Loaded(s: ^Session) {
 	s.modal = NO_DIALOG
 	s.bases = [64, 52, 36]
 	s.octave = 4
+	s.octaves = [4, 3, 2]
 	s.selected = -1
 	s.velocity = 100
 	s.bar = 0
@@ -118,6 +125,7 @@ internal fun Import(s: ^Session) -> Bool {
 		Toast(s, 4)
 		return false
 	}
+	FinishTakes(s)
 	s.song.CopyFrom(s.staging)
 	Begin(s)
 	Loaded(s)
@@ -169,6 +177,7 @@ internal fun Action(s: ^Session, id: I32, arg: I32) {
 		return
 	}
 	if id == RECORD {
+		FinishTakes(s)
 		s.recording = !s.recording
 		if s.recording && !s.playing {
 			Toggle(s)
@@ -188,7 +197,7 @@ internal fun Action(s: ^Session, id: I32, arg: I32) {
 		return
 	}
 	if id == OPEN {
-		if s.dirty && s.modal != OPEN_CONFIRM {
+		if (s.dirty || s.pending > 0) && s.modal != OPEN_CONFIRM {
 			s.modal = OPEN_CONFIRM
 			return
 		}
@@ -209,6 +218,7 @@ internal fun Action(s: ^Session, id: I32, arg: I32) {
 		return
 	}
 	if id == DEMO {
+		FinishTakes(s)
 		model.Load(s.song, arg)
 		Loaded(s)
 		Commit(s)
@@ -270,6 +280,7 @@ internal fun Action(s: ^Session, id: I32, arg: I32) {
 	}
 	if id == LENGTH {
 		s.modal = NO_DIALOG
+		FinishTakes(s)
 		s.song.Set(model.BARS, arg)
 		Commit(s)
 		if s.step >= s.song.Steps() - 1 {
@@ -295,6 +306,7 @@ internal fun Action(s: ^Session, id: I32, arg: I32) {
 		return
 	}
 	if id == CLEAR {
+		FinishTakes(s)
 		if s.tab == ARRANGE {
 			ClearBar(s.song, s.track, s.bar)
 		} else {
@@ -338,6 +350,7 @@ internal fun Action(s: ^Session, id: I32, arg: I32) {
 		return
 	}
 	if id == RENDER && !s.exporting {
+		FinishTakes(s)
 		s.exporting = true
 		s.modal = NO_DIALOG
 		Emit(s, BOUNCE, 0, s.repeat, 0)

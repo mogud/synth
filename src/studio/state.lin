@@ -58,6 +58,10 @@ internal struct Session {
 	internal tab: I32 = 0
 	internal bases: Array[I32, 3] = [64, 52, 36]
 	internal octave: I32 = 4
+	octaves: Array[I32, 3] = [4, 3, 2]
+	internal cycle: I32 = 0
+	internal takes: Array[Take, 128] = Array.Zero()
+	internal pending: I32 = 0
 	internal offset: I32 = 0
 	internal selected: I32 = -1
 	internal row: I32 = -1

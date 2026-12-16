@@ -74,6 +74,15 @@ fun Piano(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 	for i in 0..rows as I64 {
 		let row = low + rows - 1 - i as I32 - model.LOW
 		let y = r.y + i as F64 * h
+		let take = s.takes[row + model.LOW]
+		if take.active && take.track == t {
+			let steps = s.song.Steps()
+			let length = model.Limit(st.Position(s) - take.start, 1, steps)
+			for d in 0..length as I64 {
+				let x = r.x + ((take.start + d as I32) % steps - s.offset) as F64 * w
+				c.Tint(R(x, y, w, h), 1.5, RED, 0.7)
+			}
+		}
 		for j in 0..(s.offset + n) as I64 {
 			let step = j as I32
 			let note = s.song.Note(t, row, step)

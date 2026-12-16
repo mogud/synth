@@ -30,7 +30,7 @@ pub fun Read(id: I32) -> I32 {
 			6 => s.commands as I32
 			7 => s.count
 			8 => st.Cursor(s)
-			9 => s.dirty as I32
+			9 => (s.dirty || s.pending > 0) as I32
 			10 => s.playing as I32
 			11 => s.active as I32
 			12 => s.step
@@ -114,6 +114,19 @@ pub fun Frame(dt: F64) {
 		st.Advance(s, dt)
 		view.Draw(gfx.Canvas{}, s)
 	}
+}
+
+// 触摸屏的普通按钮等到抬手再确认，连续控制器和键盘在触碰时响应。
+@Export("Continuous")
+pub fun Continuous(x: F64, y: F64) -> I32 {
+	if let .Some(s) = live {
+		let index = st.Hit(s, x, y)
+		if index >= 0 {
+			let id = s.regions[index].action
+			return (id == st.KEY || id == st.PAD || id == st.PIANO || id == st.DRUM_GRID || id == st.ADJUST || id == st.DRAG_VALUE || id == st.VELOCITY || id == st.CLIP) as I32
+		}
+	}
+	0
 }
 
 @Export("Pointer")

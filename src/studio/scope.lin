@@ -120,6 +120,7 @@ internal fun Meter(s: ^Session, rate: I32) {
 	let step = s.meter[0] as I32
 	if step >= 0 && s.playing {
 		s.step = model.Limit(step, 0, s.song.Steps() - 1)
+		s.cycle = s.meter[77] as I32
 		s.fraction = s.meter[1] as F64
 		if s.follow && s.capture < 0 {
 			s.offset = s.step / Visible(s) * Visible(s)

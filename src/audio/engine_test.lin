@@ -107,3 +107,27 @@ fun TestVoiceBudget(t: ^testing.Test) {
 		t.Equal(e.voices[i].gate, 0)
 	}
 }
+
+@Test
+fun TestIdleAndResume(t: ^testing.Test) {
+	let e = New(48000)
+	defer Dispose(e)
+	t.Assert(e.idle)
+	Command(e, NOTE, 0, 60, 100)
+	Render(e, 384)
+	t.Assert(!e.idle)
+	Command(e, OFF, 0, 60, 0)
+	for i in 0..250 {
+		Render(e, 2048)
+	}
+	t.Assert(e.idle)
+	Command(e, PLAY, 0, 0, 0)
+	Render(e, 384)
+	t.Assert(!e.idle && e.signals[2] > 0.0)
+	Command(e, STOP, 0, 0, 0)
+	Render(e, 384)
+	t.Assert(e.idle)
+	for i in 0..384 {
+		t.Assert(e.output[i] == 0.0 && e.output[2048 + i] == 0.0)
+	}
+}

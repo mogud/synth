@@ -44,7 +44,7 @@ fun WindowProc(hwnd: I64, msg: U32, wp: I64, lp: I64) -> I64 {
 	if let .Some(host) = windowHost {
 		let s = host.s
 		if msg == WM_CLOSE {
-			if s.dirty {
+			if s.dirty || s.pending > 0 {
 				s.modal = st.QUIT_CONFIRM
 				_ = invalidate(hwnd, 0, 0)
 			} else {

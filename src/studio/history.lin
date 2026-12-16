@@ -51,6 +51,7 @@ internal fun Commit(s: ^Session) {
 }
 
 internal fun Undo(s: ^Session, redo: Bool) {
+	FinishTakes(s)
 	if redo {
 		if !CanRedo(s) { return }
 		s.index += 1
@@ -64,6 +65,7 @@ internal fun Undo(s: ^Session, redo: Bool) {
 }
 
 internal fun StageSave(s: ^Session) {
+	FinishTakes(s)
 	s.staging.CopyFrom(s.song)
 	s.staging.Seal()
 }
