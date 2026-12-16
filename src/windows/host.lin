@@ -1,0 +1,249 @@
+//! 单个 Win32 顶层窗口。图形设备、音频输出、离线任务与编辑器分开管理生命周期。
+@file:When(BuildTarget.OS == .Windows)
+@file:Unsafe
+
+import core.math
+import std.ffi
+import std.time
+import src.audio
+import src.windows.output
+import src.graphics as gfx
+import src.studio as st
+import src.view
+import src.model
+
+const STYLE: U32 = 0x00cf0000
+
+struct Host {
+	s: ^st.Session
+	dev: gfx.Device
+	canvas: gfx.Canvas
+	driver: *output.Driver
+	width: I64
+	height: I64
+	last: I64
+	scale: F64 = 1.0
+	x: F64 = 0.0
+	y: F64 = 0.0
+	tracking: Bool = false
+	smoke: Bool = false
+	active: Bool = false
+	failures: I64 = 0
+	revision: I32 = -1
+	job: ?*Job = .None
+	thread: I64 = 0
+}
+
+unsafe var windowHost: ?^Host = .None
+
+fun CreateMainWindow(instance: I64, name: *U16, title: *U16) -> I64 {
+	var work: Array[I32, 4] = [0, 0, 1440, 900]
+	_ = systemParameters(48, 0, work.AsPtr(), 0)
+	let sw = (work[2] - work[0]) as I64
+	let sh = (work[3] - work[1]) as I64
+	let dpi = systemDpi()
+	var frame: Array[I32, 4] = Array.Zero()
+	_ = adjustRect(frame.AsPtr(), STYLE, 0, 0, dpi)
+	let dw = (frame[2] - frame[0]) as I64
+	let dh = (frame[3] - frame[1]) as I64
+	let maxW = (sw - dw - 42) as F64
+	let maxH = (sh - dh - 36) as F64
+	let scale = math.Min(dpi as F64 / 96.0, math.Min(maxW / 1440.0, maxH / 900.0))
+	let w = math.MaxI64(800, (1440.0 * scale) as I64) + dw
+	let h = math.MaxI64(450, (900.0 * scale) as I64) + dh
+	let x = work[0] as I64 + (sw - w) / 2
+	let y = work[1] as I64 + (sh - h) / 2
+	createWindow(0, name, title, STYLE, x as I32, y as I32, w as I32, h as I32, 0, 0, instance, 0)
+}
+
+fun Loop(hwnd: I64) -> I64 {
+	var procs: Array[U32, 2] = Array.Zero()
+	if consoleProcesses(procs.AsPtr(), 2) == 1 {
+		_ = freeConsole()
+	}
+	_ = showWindow(hwnd, 5)
+	_ = invalidate(hwnd, 0, 0)
+	if setTimer(hwnd, 1, 10, 0) == 0 {
+		_ = destroyWindow(hwnd)
+		return 3
+	}
+	var msg: Array[I64, 8] = Array.Zero()
+	for true {
+		let result = getMessage(msg.AsPtr(), 0, 0, 0)
+		if result < 0 { return 3 }
+		if result == 0 { return msg[2] }
+		_ = translateMessage(msg.AsPtr())
+		_ = dispatchMessage(msg.AsPtr())
+	}
+	0
+}
+
+fun Layout(host: ^Host) {
+	let w = host.width as F64
+	let h = host.height as F64
+	if w < 1.0 || h < 1.0 { return }
+	let scale = math.Min(math.Min(w / 1264.0, h / 808.0), math.Max(1.0, math.Max(w / 1590.0, h / 980.0)))
+	let width = math.Min(1720.0, w / scale)
+	let height = math.Min(1070.0, h / scale)
+	host.x = (w - width * scale) * 0.5
+	host.y = (h - height * scale) * 0.5
+	host.scale = scale
+	st.Resize(host.s, width, height, false)
+}
+
+fun DropTarget(host: ^Host) {
+	host.canvas.Dispose()
+	host.canvas = host.dev.EmptyCanvas()
+}
+
+fun Paint(hwnd: I64, host: ^Host) -> Bool {
+	if host.width < 1 || host.height < 1 || isIconic(hwnd) != 0 { return false }
+	if !host.canvas.Valid() {
+		DropTarget(host)
+		host.canvas = host.dev.WindowCanvas(hwnd, host.width, host.height)
+	}
+	let c = host.canvas
+	if c.Valid() {
+		c.Begin()
+		c.Transform(1.0, 0.0, 0.0)
+		c.Fill(model.Rect(0.0, 0.0, host.width as F64, host.height as F64), 0.0, 0x101317)
+		c.Transform(host.scale, host.x, host.y)
+		view.Draw(c, host.s)
+		if c.End() >= 0 {
+			host.failures = 0
+			return true
+		}
+	}
+	DropTarget(host)
+	host.failures += 1
+	if host.failures >= 3 {
+		postQuit(4)
+	}
+	false
+}
+
+fun Dispatch(hwnd: I64, host: ^Host) {
+	let s = host.s
+	if s.revision != host.revision {
+		output.Apply(host.driver, s.song)
+		host.revision = s.revision
+	}
+	let n = s.count
+	s.count = 0
+	for i in 0..n as I64 {
+		let args = s.commands + i * 4
+		let op = args[0]
+		if op == st.QUIT {
+			_ = destroyWindow(hwnd)
+			return
+		}
+		if op >= st.OPEN_FILE {
+			FileCommand(hwnd, host, op, args[2])
+			// 导入完成后需要下发新的工程，窗口对话框也可能重入消息处理。
+			if s.revision != host.revision || s.count != 0 {
+				Dispatch(hwnd, host)
+			}
+			return
+		}
+		if op == audio.PLAY || op == audio.NOTE || op == audio.PREVIEW {
+			if !output.Ready(host.driver) {
+				st.Result(s, 6)
+				s.count = 0
+				host.active = false
+				break
+			}
+			host.active = true
+		}
+		output.Command(host.driver, op, args[1], args[2], args[3])
+	}
+	if !host.smoke {
+		_ = invalidate(hwnd, 0, 0)
+	}
+}
+
+fun Animate(hwnd: I64, host: ^Host) {
+	let now = time.NowNanos()
+	let dt = math.Clamp((now - host.last) as F64 / 1000000000.0, 0.0, 0.1)
+	host.last = now
+	let s = host.s
+	let draw = s.ttl > 0.0 || host.active || s.exporting
+	st.Advance(s, dt)
+	Poll(host, false)
+	if host.active {
+		if output.Ready(host.driver) {
+			output.Meter(host.driver, s.meter)
+			st.Meter(s, 48000)
+			if !s.playing && s.meter[78] > 0.0 {
+				host.active = false
+			}
+		} else {
+			st.Result(s, 6)
+			host.active = false
+		}
+	}
+	if draw || host.failures > 0 {
+		_ = invalidate(hwnd, 0, 0)
+	}
+}
+
+internal fun Run(dev: gfx.Device, s: ^st.Session, smoke: Bool, exercise: String, frames: I64) -> I64 {
+	_ = setAwareness(-4)
+	let instance = moduleHandle(0)
+	var name: Array[U16, 64] = Array.Zero()
+	var title: Array[U16, 128] = Array.Zero()
+	_ = gfx.Wide("Lin.Synth.Studio", name.AsPtr(), 64)
+	_ = gfx.Wide("Lin Synth   ·   音乐工作站", title.AsPtr(), 128)
+	let handler = ffi.CFunc.Of(WindowProc)
+	let wc = WindowClass{
+		proc: handler as I64
+		icon: loadIcon(instance, 1)
+		instance: instance
+		cursor: loadCursor(0, 32512)
+		name: name.AsPtr()
+	}
+	if registerClass(&wc) == 0 { return 2 }
+	let hwnd = CreateMainWindow(instance, name.AsPtr(), title.AsPtr())
+	if hwnd == 0 {
+		Println("CreateWindowExW failed " + I64ToString(lastError() as I64))
+		return 2
+	}
+	let caption: I32 = 0x00201b17
+	let text: I32 = 0x00f2eee9
+	_ = dwmSet(hwnd, 35, &caption, 4)
+	_ = dwmSet(hwnd, 36, &text, 4)
+	_ = ime(hwnd, 0)
+	var rect: Array[I32, 4] = Array.Zero()
+	_ = clientRect(hwnd, rect.AsPtr())
+	let driver = output.Open(smoke)
+	defer output.Close(driver)
+	let host = box Host{
+		s: s
+		dev: dev
+		canvas: dev.EmptyCanvas()
+		driver: driver
+		width: rect[2] as I64
+		height: rect[3] as I64
+		last: time.NowNanos()
+		smoke: smoke
+	}
+	windowHost = .Some(host)
+	Layout(host)
+	Dispatch(hwnd, host)
+	if !output.Ready(driver) {
+		st.Toast(s, 6)
+	}
+	var status = 0
+	if smoke {
+		status = Smoke(hwnd, host)
+		if status == 0 && (exercise != "" || frames > 0) {
+			status = Exercise(hwnd, host, exercise, frames)
+		}
+		_ = destroyWindow(hwnd)
+	} else {
+		status = Loop(hwnd)
+	}
+	Poll(host, true)
+	windowHost = .None
+	DropTarget(host)
+	status
+}

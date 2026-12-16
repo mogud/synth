@@ -13,10 +13,11 @@ export class Output {
   }
 
   command(args) {
-    if (!this.context && (args[0] === 2 || args[0] === 5 || args[0] === 8)) {
+    const sound = args[0] === 2 || args[0] === 5 || args[0] === 8
+    if (!this.context && sound) {
       this.open().catch(error => this.fail(error))
     }
-    if (this.context?.state === 'suspended') this.context.resume().catch(error => this.fail(error))
+    if (sound && this.context?.state === 'suspended') this.context.resume().catch(error => this.fail(error))
     if (this.node) this.node.port.postMessage(args)
     else if (this.context) this.pending.push(args)
   }

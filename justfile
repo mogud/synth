@@ -28,15 +28,43 @@ setup:
     Copy-Item -LiteralPath "$stage/bin/lin.exe" -Destination .lin/bin/lin.exe -Force; \
     & './.lin/bin/lin.exe' version
 
-
 [unix]
 setup:
     sh scripts/setup.sh
 
+# WASM 音频模块和离线回归用的原生渲染器
 engine:
     {{lin}} build src/worklet --target wasm32-none -o web/build/engine.wasm
     {{lin}} build tools/render -o .lin/bin/render{{ext}}
 
+# 生成浏览器所需的两个 WASM 文件
+web:
+    {{lin}} build --target wasm32-none -o web/build/studio.wasm
+    {{lin}} build src/worklet --target wasm32-none -o web/build/engine.wasm
+
+# Lin 直接生成 Windows x64 可执行文件
+build:
+    {{lin}} build --target x86_64-windows -o .lin/bin/LinSynth.exe
+
+[windows]
+run: build
+    ./.lin/bin/LinSynth.exe
+
+# 本地预览只绑定到回环地址
+serve port="4176": web
+    {{lin}} run tools/serve.lin -- {{port}}
+
+fmt:
+    {{lin}} fmt -w src tools tests/repro
+
+check:
+    {{lin}} fmt --check src tools tests/repro
+    {{lin}} check src/studio --deny-warnings
+    {{lin}} check src/worklet --deny-warnings
+    {{lin}} check tools/serve.lin --deny-warnings
+    {{lin}} check tools/render --deny-warnings
+
+# 音频、文件格式、原生与 WASM 逐字节回归
 test-audio: engine
     {{lin}} test src/model --no-cache
     {{lin}} test src/audio --no-cache
@@ -44,13 +72,40 @@ test-audio: engine
     {{lin}} test src/audio --target wasm32-wasi --no-cache
     node --test tests/parity.test.mjs
 
+test: test-audio
+    {{lin}} test src/studio --no-cache
+    {{lin}} test src/studio --target wasm32-wasi --no-cache
+
+[windows]
+check-native: build
+    {{lin}} check --deny-warnings
+    {{lin}} check tools/soundcheck --deny-warnings
+    {{lin}} check tools/pack.lin --deny-warnings
+    ./.lin/bin/LinSynth.exe --smoke
+
+[unix]
+check-native: build
+
+verify: check test web check-native
+
+# 开启静默声卡检测，要求本机有输出设备
 [windows]
 soundcheck:
     {{lin}} run tools/soundcheck
 
-web:
-    {{lin}} build --target wasm32-none -o web/build/studio.wasm
-    {{lin}} build src/worklet --target wasm32-none -o web/build/engine.wasm
+# 在播放与导出期间反复切换视图、修改音色参数、回收资源
+[windows]
+soak frames="2400": build
+    ./.lin/bin/LinSynth.exe --exercise .lin/tmp/exercise.wav {{frames}}
 
-serve port="4176": web
-    {{lin}} run tools/serve.lin -- {{port}}
+[windows]
+preview tab="0": build
+    ./.lin/bin/LinSynth.exe --preview .lin/tmp/studio.png {{tab}}
+
+[windows]
+package: verify
+    powershell.exe -NoProfile -File scripts/package.ps1 -Lin "{{lin}}"
+
+# 启动站点后执行。测试专用依赖安装在 .lin/qa
+browser url="http://127.0.0.1:4176/":
+    node tests/browser.mjs "{{url}}"

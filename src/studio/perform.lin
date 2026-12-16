@@ -53,6 +53,7 @@ internal fun HitDrum(s: ^Session, row: I32) {
 internal fun Release(s: ^Session) {
 	s.held = Array.Zero()
 	s.fingers = Array.Zero()
+	s.sliding = Array.Zero()
 	s.keys = Array.Zero()
 	Emit(s, audio.PANIC, 0, 0, 0)
 }

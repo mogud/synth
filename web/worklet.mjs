@@ -6,6 +6,7 @@ class SynthProcessor extends AudioWorkletProcessor {
     this.engine = new Engine(options.processorOptions.module, sampleRate)
     this.meter = new Float32Array(this.engine.meters.length)
     this.until = 0
+    this.sentIdle = true
     this.port.onmessage = ({ data }) => {
       if (data instanceof Int32Array) this.engine.apply(data)
       else if (data instanceof Float32Array) this.meter = data
@@ -24,9 +25,12 @@ class SynthProcessor extends AudioWorkletProcessor {
       left[i] = e.left[i]
       right[i] = e.right[i]
     }
+    const silent = e.meters[78] === 1
+    if (silent && this.sentIdle) return true
     this.until -= count
     if (this.until <= 0 && this.meter) {
       this.until = sampleRate / 45
+      this.sentIdle = silent
       this.meter.set(e.meters)
       this.port.postMessage(this.meter, [this.meter.buffer])
       this.meter = null

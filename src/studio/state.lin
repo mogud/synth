@@ -97,6 +97,7 @@ internal struct Session {
 	internal hoverRow: I32 = -1
 	internal held: Array[I32, 128] = Array.Zero()
 	fingers: Array[I32, 16] = Array.Zero()
+	sliding: Array[Bool, 16] = Array.Zero()
 	keys: Array[I32, 256] = Array.Zero()
 	internal names: List[String]
 	internal digits: List[String]

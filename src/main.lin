@@ -1,0 +1,37 @@
+@file:When(BuildTarget.OS == .Windows)
+
+import std.os
+import std.strings
+import src.studio as st
+import src.windows
+import src.graphics as gfx
+
+pub fun Main() -> I64 {
+	let args = os.Args()
+	let mode = if args.Len() > 1 { args[1] } else { "" }
+	let s = st.New()
+	defer st.Dispose(s)
+	if mode == "--render" && args.Len() == 4 {
+		if !windows.OpenPath(s, args[2]) { return 7 }
+		return windows.RenderProject(s, args[3])
+	}
+	if mode == "--example" && args.Len() == 3 {
+		return windows.SaveProject(s, args[2])
+	}
+	let dev = gfx.OpenDevice()
+	defer dev.Dispose()
+	if !dev.Ready() { return 2 }
+	if mode == "--smoke" { return windows.Run(dev, s, true, "", 0) }
+	if mode == "--exercise" && args.Len() >= 3 {
+		let frames = if args.Len() > 3 { I64.Parse(args[3]) ?? 0 } else { 0 }
+		return windows.Run(dev, s, true, args[2], frames)
+	}
+	if mode == "--preview" && args.Len() >= 3 {
+		let tab = if args.Len() > 3 { I64.Parse(args[3]) ?? 0 } else { 0 }
+		return windows.Preview(dev, s, args[2], tab as I32)
+	}
+	if mode != "" && !windows.OpenPath(s, mode) {
+		st.Toast(s, 4)
+	}
+	windows.Run(dev, s, false, "", 0)
+}

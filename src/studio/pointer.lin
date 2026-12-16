@@ -225,6 +225,7 @@ internal fun Pointer(s: ^Session, kind: I32, slot: I32, x: F64, y: F64, right: B
 	if slot < 0 || slot >= 16 { return }
 	Hover(s, x, y)
 	if kind >= 2 {
+		s.sliding[slot] = false
 		Finger(s, slot, 0, 0)
 		if s.capture == slot {
 			Finish(s)
@@ -237,7 +238,7 @@ internal fun Pointer(s: ^Session, kind: I32, slot: I32, x: F64, y: F64, right: B
 			Move(s)
 			return
 		}
-		if s.fingers[slot] > 0 {
+		if s.sliding[slot] {
 			let next = if hit >= 0 && s.regions[hit].action == KEY { s.regions[hit].arg } else { 0 }
 			Finger(s, slot, next, 101)
 		}
@@ -247,6 +248,7 @@ internal fun Pointer(s: ^Session, kind: I32, slot: I32, x: F64, y: F64, right: B
 	let target = s.regions[hit]
 	let a = target.action
 	if a == KEY {
+		s.sliding[slot] = true
 		let strength = model.Limit((78.0 + (y - target.rect.y) * 45.0 / target.rect.h) as I32, 70, 127)
 		Finger(s, slot, target.arg, strength)
 		return

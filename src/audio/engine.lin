@@ -38,6 +38,8 @@ internal struct Engine {
 	internal output: *F32
 	internal signals: *F32
 	internal playing: Bool
+	internal idle: Bool
+	quiet: I32
 	internal step: I32
 	internal remaining: I32
 	internal loops: I32
@@ -87,6 +89,8 @@ internal fun New(rate: I32) -> *Engine {
 	Configure(e)
 	e.step = -1
 	e.signals[0] = -1.0
+	e.signals[78] = 1.0
+	e.idle = true
 	e.volume = e.master
 	for i in 0..4 {
 		e.channels[i].gain = e.channels[i].aim
@@ -113,6 +117,9 @@ internal fun Configure(e: *Engine) {
 	let rate = e.rate as F64
 	e.tempo = s.Get(model.TEMPO)
 	e.master = s.Get(model.MASTER) as F64 * 0.020
+	if e.idle {
+		e.volume = e.master
+	}
 	e.da = e.rate * 45 / e.tempo
 	e.db = e.rate * 30 / e.tempo
 	if e.step >= s.Steps() {
@@ -137,6 +144,10 @@ internal fun Configure(e: *Engine) {
 		let hz = 90.0 + 14910.0 * f * f
 		c.target = math.Tan(math.Min(0.43, hz / rate) * 3.14159265359)
 		c.k = 2.0 - 1.79 * s.Read(t, model.RESONANCE) as F64 * 0.01
+		if e.idle {
+			c.gain = c.aim
+			c.g = c.target
+		}
 	}
 	for j in 0..VOICES as I64 {
 		let v = e.voices + j
@@ -153,8 +164,11 @@ internal fun Apply(e: *Engine, s: model.Song) {
 }
 
 // 重置只发生在显式停止、切歌或重绕时。暂停保留步进时钟。
+@NoGC
 internal fun Reset(e: *Engine) {
 	e.playing = false
+	e.idle = true
+	e.quiet = 0
 	e.step = -1
 	e.remaining = 0
 	e.loops = 0
@@ -183,6 +197,7 @@ internal fun Reset(e: *Engine) {
 		e.signals[i] = 0.0
 	}
 	e.signals[0] = -1.0
+	e.signals[78] = 1.0
 }
 
 internal const STOP: I32 = 1

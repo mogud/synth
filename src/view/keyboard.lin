@@ -111,7 +111,7 @@ fun Keyboard(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 	}
 	let x = r.x + 21.0
 	Text(c, R(x, r.y + 10.0, 153.0, 35.0), "演奏键盘", 16, 700, INK)
-	Text(c, R(x, r.y + 42.0, 193.0, 23.0), "A 到 ] 演奏    ·    1 – 4 鼓点", 12, 500, DIM)
+	Text(c, R(x, r.y + 42.0, 193.0, 23.0), "A … ] 演奏    ·    1 – 4 鼓点", 12, 500, DIM)
 	Octave(c, s, R(x, r.y + 76.0, 112.0, 35.0))
 	Text(c, R(x + 126.0, r.y + 76.0, 76.0, 35.0), "Z / X 八度", 12, 500, SOFT)
 	Text(c, R(x, r.y + 119.0, 206.0, 25.0), if s.recording { "录入中   ·   R 结束录入" } else { "空格 播放     R 录入     Esc 停止" }, 12, 500, if s.recording { RED } else { DIM })

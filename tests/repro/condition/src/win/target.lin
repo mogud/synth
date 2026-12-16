@@ -1,0 +1,8 @@
+@When(BuildTarget.OS == .Windows)
+fun Read() -> I64 {
+	2
+}
+
+internal fun Code() -> I64 {
+	Read()
+}

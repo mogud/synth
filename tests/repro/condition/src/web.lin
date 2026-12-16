@@ -1,0 +1,5 @@
+@file:When(BuildTarget.ARCH == .Wasm32)
+
+pub fun Main() -> I64 {
+	0
+}

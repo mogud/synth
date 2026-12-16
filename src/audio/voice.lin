@@ -20,6 +20,9 @@ struct Voice {
 
 @NoGC
 fun Strike(e: *Engine, track: I32, key: I32, velocity: I32, gate: I32, live: Bool) {
+	e.idle = false
+	e.quiet = 0
+	e.signals[78] = 0.0
 	var pick = 0i32
 	var least = 1.0e6
 	for j in 0..VOICES as I64 {
@@ -88,6 +91,7 @@ fun ReleaseKey(e: *Engine, key: I32) {
 	}
 }
 
+@NoGC
 fun ReleaseAll(e: *Engine, liveOnly: Bool) {
 	for j in 0..VOICES as I64 {
 		let v = e.voices + j

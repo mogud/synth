@@ -111,7 +111,12 @@ fun PreviewScope(s: ^Session) {
 internal fun Meter(s: ^Session, rate: I32) {
 	s.rate = rate
 	s.active = true
-	Analyze(s.scope, s.meter)
+	if s.meter[78] > 0.0 {
+		s.scope.wave = Array.Zero()
+		s.scope.bars = Array.Zero()
+	} else {
+		Analyze(s.scope, s.meter)
+	}
 	let step = s.meter[0] as I32
 	if step >= 0 && s.playing {
 		s.step = model.Limit(step, 0, s.song.Steps() - 1)
@@ -126,6 +131,9 @@ internal fun Resize(s: ^Session, w: F64, h: F64, compact: Bool) {
 	s.width = w
 	s.height = h
 	s.compact = compact
+	for i in 0..3 {
+		s.bases[i] = model.Limit(s.bases[i], model.LOW, model.HIGH - Rows(s) + 1)
+	}
 	let n = Visible(s)
 	s.offset = model.Limit(s.offset / n * n, 0, s.song.Steps() - n)
 }

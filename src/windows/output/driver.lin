@@ -36,6 +36,11 @@ fun Pump(address: I64) -> U32 {
 			leave(d.lock)
 			return 0
 		}
+		if d.engine.idle && !d.engine.playing {
+			leave(d.lock)
+			_ = wait(d.event, 0xffffffff)
+			continue
+		}
 		let h = d.headers + next
 		// 只有未入队的头部才可重写。回调事件可能合并，按提交顺序排空所有可用缓冲。
 		if h.flags & 16 != 0 {
@@ -126,6 +131,9 @@ internal fun Command(d: *Driver, op: I32, track: I32, key: I32, velocity: I32) {
 	enter(d.lock)
 	audio.Command(d.engine, op, track, key, velocity)
 	leave(d.lock)
+	if d.event != 0 {
+		_ = signal(d.event)
+	}
 }
 
 internal fun Meter(d: *Driver, dest: *F32) {

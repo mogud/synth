@@ -140,6 +140,17 @@ fun Meter(e: *Engine) {
 @NoGC
 internal fun Render(e: *Engine, frames: I32) {
 	if frames < 1 || frames > BLOCK { return }
+	if e.playing {
+		e.idle = false
+		e.quiet = 0
+	}
+	if e.idle {
+		for i in 0..frames as I64 {
+			e.output[i] = 0.0
+			e.output[BLOCK as I64 + i] = 0.0
+		}
+		return
+	}
 	var offset = 0i32
 	for offset < frames {
 		var count = frames - offset
@@ -157,7 +168,26 @@ internal fun Render(e: *Engine, frames: I32) {
 		Mix(e, offset, count)
 		offset += count
 	}
+	// 尾音完全消失且至少跨过一次最长的延迟反馈后才休眠。
+	if !e.playing && e.peakL < 0.0000001 && e.peakR < 0.0000001 {
+		var occupied = false
+		for j in 0..VOICES as I64 {
+			if e.voices[j].gain > 0.0 {
+				occupied = true
+				break
+			}
+		}
+		if !occupied {
+			e.quiet += frames
+		}
+		if e.quiet >= e.rate {
+			e.idle = true
+		}
+	} else {
+		e.quiet = 0
+	}
 	Meter(e)
+	e.signals[78] = if e.idle { 1.0 } else { 0.0 }
 }
 
 @NoGC

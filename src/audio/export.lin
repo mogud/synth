@@ -1,5 +1,6 @@
 //! 分块离线渲染。最后一轮停止派发新音符，为包络和延迟保留两秒余音。
 @file:Unsafe
+@file:NoGC
 
 import std.alloc
 

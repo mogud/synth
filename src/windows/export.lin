@@ -1,0 +1,61 @@
+//! 独立的离线渲染器使用确认导出时的快照。主窗口和声卡继续使用各自的状态。
+@file:When(BuildTarget.OS == .Windows)
+@file:Unsafe
+
+import std.ffi
+import std.alloc
+import src.audio
+import src.studio as st
+
+@Extern("CreateThread", lib: "kernel32")
+fun newThread(security: I64, stack: I64, start: I64, arg: I64, flags: U32, id: I64) -> I64
+
+@Extern("WaitForSingleObject", lib: "kernel32")
+fun waitFor(thread: I64, timeout: U32) -> U32
+
+struct Job {
+	engine: *audio.Engine
+	path: *U16
+	count: I32
+	success: Bool
+}
+
+@NoGC
+fun RenderFile(addr: I64) -> U32 {
+	let job = addr as *Job
+	let data = audio.Bounce(job.engine, job.count)
+	let bytes = audio.WaveBytes(job.engine, job.count)
+	job.success = Write(job.path, data, bytes as U32)
+	alloc.Free(data)
+	0
+}
+
+fun Export(host: ^Host, path: *U16, count: I32) {
+	let job = alloc.Alloc[Job](1)
+	job.engine = audio.New(48000)
+	job.path = path
+	job.count = count
+	audio.Apply(job.engine, host.s.song)
+	let handler = ffi.CFunc.Of(RenderFile)
+	host.job = .Some(job)
+	host.thread = newThread(0, 0, handler as I64, job as I64, 0, 0)
+	if host.thread == 0 {
+		Poll(host, true)
+	}
+}
+
+fun Poll(host: ^Host, join: Bool) {
+	if let .Some(job) = host.job {
+		if host.thread != 0 {
+			let timeout = if join { 0xffffffffu32 } else { 0u32 }
+			if waitFor(host.thread, timeout) != 0 { return }
+			_ = closeHandle(host.thread)
+			host.thread = 0
+		}
+		st.Result(host.s, if job.success { 3 } else { 5 })
+		audio.Dispose(job.engine)
+		alloc.Free(job.path)
+		alloc.Free(job)
+		host.job = .None
+	}
+}

@@ -1,0 +1,7 @@
+@file:When(BuildTarget.OS == .Windows)
+
+import src.win
+
+pub fun Main() -> I64 {
+	win.Code()
+}
