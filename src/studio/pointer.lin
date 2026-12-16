@@ -1,0 +1,281 @@
+//! 从最后绘制的区域开始命中。拖动期间由发起触点独占编辑器，其他触点仍可演奏。
+@file:Unsafe
+
+import core.math
+import src.model
+import src.audio
+
+internal fun Zone(s: ^Session, rect: model.Box, action: I32, arg: I32) -> Bool {
+	if s.zones >= MAX_ZONES { return false }
+	s.regions[s.zones] = Region{ rect: rect; action: action; arg: arg }
+	s.zones += 1
+	rect.Contains(s.mx, s.my)
+}
+
+internal fun Hit(s: ^Session, x: F64, y: F64) -> I32 {
+	var i = s.zones - 1
+	for i >= 0 {
+		if s.regions[i].rect.Contains(x, y) { return i }
+		i -= 1
+	}
+	-1
+}
+
+internal fun Cursor(s: ^Session) -> I32 {
+	if s.hot < 0 || s.hot >= s.zones { return 0 }
+	let action = s.regions[s.hot].action
+	if action == PIANO || action == DRUM_GRID { return 2 }
+	if action == DRAG_VALUE { return 3 }
+	if action == ADJUST || action == VELOCITY { return 4 }
+	if action == BLOCK { return 0 }
+	1
+}
+
+fun XStep(s: ^Session, r: model.Box) -> I32 {
+	let count = Visible(s)
+	s.offset + model.Limit(((s.mx - r.x) * count as F64 / r.w) as I32, 0, count - 1)
+}
+
+fun YRow(s: ^Session, r: model.Box, drums: Bool) -> I32 {
+	let n = if drums { 4i32 } else { Rows(s) }
+	let row = model.Limit(((s.my - r.y) * n as F64 / r.h) as I32, 0, n - 1)
+	if drums {
+		row
+	} else {
+		s.bases[s.melody] + n - 1 - row - model.LOW
+	}
+}
+
+fun Hover(s: ^Session, x: F64, y: F64) {
+	s.mx = x
+	s.my = y
+	s.hot = Hit(s, x, y)
+	s.hoverStep = -1
+	s.hoverRow = -1
+	if s.hot >= 0 {
+		let reg = s.regions[s.hot]
+		if reg.action == PIANO || reg.action == DRUM_GRID {
+			s.hoverStep = XStep(s, reg.rect)
+			s.hoverRow = YRow(s, reg.rect, reg.action == DRUM_GRID)
+		}
+	}
+}
+
+fun Slider(s: ^Session) {
+	let r = s.target.rect
+	let field = s.target.arg
+	let lo = if field < 0 { 1i32 } else { model.Minimum(field) }
+	let hi = if field < 0 { 127i32 } else { model.Maximum(field) }
+	let pct = math.Clamp((s.mx - r.x - 5.0) / (r.w - 10.0), 0.0, 1.0)
+	let value = if s.target.action == DRAG_VALUE { s.startValue + ((s.downY - s.my + s.mx - s.downX) * 0.66) as I32 } else { lo + ((hi - lo) as F64 * pct + 0.5) as I32 }
+	Adjust(s, field, value)
+}
+
+fun PaintDrum(s: ^Session, first: Bool, right: Bool) {
+	let row = YRow(s, s.target.rect, true)
+	let step = XStep(s, s.target.rect)
+	let cell = row * 64 + step
+	if !first && cell == s.lastCell { return }
+	if first {
+		s.drag = if right || s.song.Note(3, row, step) != 0 { 2 } else { 1 }
+	}
+	s.lastCell = cell
+	if s.drag == 1 {
+		s.song.Put(3, row, step, 1, s.velocity)
+		s.selected = step
+		s.row = row
+		if !s.playing {
+			Emit(s, audio.PREVIEW, 3, row, s.velocity)
+		}
+	} else {
+		s.song.Erase(3, row, step)
+		s.selected = -1
+	}
+	s.revision += 1
+}
+
+fun StartNote(s: ^Session, right: Bool) {
+	let r = s.target.rect
+	let row = YRow(s, r, false)
+	let step = XStep(s, r)
+	let track = s.melody
+	let prev = s.song.Start(track, row, step)
+	s.before.CopyFrom(s.song)
+	s.startRow = row
+	s.startStep = step
+	s.row = row
+	s.selected = step
+	if right {
+		s.drag = 4
+		if prev >= 0 {
+			s.song.Erase(track, row, prev)
+		}
+		s.selected = -1
+	} else if prev >= 0 {
+		s.selected = prev
+		let note = s.song.Note(track, row, prev)
+		s.velocity = note >> 8
+		s.startValue = note & 255
+		s.grab = step - prev
+		let x = r.x + (prev + s.startValue - s.offset) as F64 * r.w / Visible(s) as F64
+		s.drag = if x - s.mx < 9.0 { 3 } else { 2 }
+	} else {
+		s.drag = 1
+		s.song.Put(track, row, step, 1, s.velocity)
+	}
+	if !right && !s.playing {
+		Emit(s, audio.PREVIEW, track, row + model.LOW, s.velocity)
+	}
+	s.revision += 1
+}
+
+fun MoveNote(s: ^Session) {
+	if !s.moved { return }
+	let t = s.melody
+	let row = YRow(s, s.target.rect, false)
+	let step = XStep(s, s.target.rect)
+	let before = s.row
+	if s.drag == 4 {
+		let prev = s.song.Start(t, row, step)
+		if prev >= 0 {
+			s.song.Erase(t, row, prev)
+		}
+	} else {
+		s.song.CopyFrom(s.before)
+		if s.drag == 2 {
+			s.song.Erase(t, s.startRow, s.startStep - s.grab)
+			s.selected = model.Limit(step - s.grab, 0, 64 - s.startValue)
+			s.row = row
+			s.song.Put(t, row, s.selected, s.startValue, s.velocity)
+		} else {
+			s.song.Put(t, s.row, s.selected, step - s.selected + 1, s.velocity)
+		}
+		if s.row != before && !s.playing {
+			Emit(s, audio.PREVIEW, t, s.row + model.LOW, s.velocity)
+		}
+	}
+	s.revision += 1
+}
+
+fun BeginDrag(s: ^Session, slot: I32, target: Region, right: Bool) {
+	s.capture = slot
+	s.target = target
+	s.downX = s.mx
+	s.downY = s.my
+	s.moved = false
+	s.drag = 0
+	let a = target.action
+	if a == PIANO {
+		StartNote(s, right)
+		return
+	}
+	if a == DRUM_GRID {
+		PaintDrum(s, true, right)
+		return
+	}
+	if a == ADJUST || a == DRAG_VALUE || a == VELOCITY {
+		s.startValue = if target.arg < 0 { s.velocity } else { s.song.Get(target.arg) }
+		Slider(s)
+	}
+	if a == CLIP {
+		SetTrack(s, target.arg / 4)
+		s.bar = target.arg % 4
+	}
+}
+
+fun Move(s: ^Session) {
+	let a = s.target.action
+	if math.Abs(s.mx - s.downX) + math.Abs(s.my - s.downY) >= 3.0 {
+		s.moved = true
+	}
+	if a == PIANO {
+		MoveNote(s)
+	}
+	if a == DRUM_GRID {
+		PaintDrum(s, false, false)
+	}
+	if a == ADJUST || a == DRAG_VALUE || a == VELOCITY {
+		Slider(s)
+	}
+}
+
+internal fun Finish(s: ^Session) {
+	if s.capture < 0 { return }
+	let a = s.target.action
+	s.capture = -1
+	if a == CLIP && s.moved && s.hot >= 0 {
+		let dst = s.regions[s.hot]
+		if dst.action == CLIP {
+			SwapBars(s, s.target.arg, dst.arg)
+		}
+	} else if a != CLIP {
+		Commit(s)
+	}
+	s.drag = 0
+}
+
+internal fun Blur(s: ^Session) {
+	Finish(s)
+	Release(s)
+	Hover(s, -100.0, -100.0)
+}
+
+// kind 0 悬停 / 移动，1 按下，2 抬起，3 取消。slot 由宿主为触点分配。
+internal fun Pointer(s: ^Session, kind: I32, slot: I32, x: F64, y: F64, right: Bool) {
+	if slot < 0 || slot >= 16 { return }
+	Hover(s, x, y)
+	if kind >= 2 {
+		Finger(s, slot, 0, 0)
+		if s.capture == slot {
+			Finish(s)
+		}
+		return
+	}
+	let hit = s.hot
+	if kind == 0 {
+		if s.capture == slot {
+			Move(s)
+			return
+		}
+		if s.fingers[slot] > 0 {
+			let next = if hit >= 0 && s.regions[hit].action == KEY { s.regions[hit].arg } else { 0 }
+			Finger(s, slot, next, 101)
+		}
+		return
+	}
+	if hit < 0 { return }
+	let target = s.regions[hit]
+	let a = target.action
+	if a == KEY {
+		let strength = model.Limit((78.0 + (y - target.rect.y) * 45.0 / target.rect.h) as I32, 70, 127)
+		Finger(s, slot, target.arg, strength)
+		return
+	}
+	if s.capture >= 0 { return }
+	if right && a != PIANO && a != DRUM_GRID { return }
+	if a == PIANO || a == DRUM_GRID || a == ADJUST || a == DRAG_VALUE || a == VELOCITY || a == CLIP {
+		BeginDrag(s, slot, target, right)
+	} else if a == SEEK {
+		Seek(s, XStep(s, target.rect))
+	} else {
+		Action(s, a, target.arg)
+	}
+}
+
+internal fun Wheel(s: ^Session, x: F64, y: F64, direction: I32) -> Bool {
+	let hit = Hit(s, x, y)
+	if hit < 0 || s.capture >= 0 { return false }
+	let reg = s.regions[hit]
+	if reg.action == PIANO {
+		PitchScroll(s, direction * 2)
+		return true
+	}
+	if reg.action == ADJUST || reg.action == DRAG_VALUE || reg.action == VELOCITY {
+		let value = if reg.arg < 0 { s.velocity } else { s.song.Get(reg.arg) }
+		let inc = if model.Maximum(reg.arg) >= 1000 { 10i32 } else { 1i32 }
+		Adjust(s, reg.arg, value + inc * direction)
+		Commit(s)
+		return true
+	}
+	false
+}

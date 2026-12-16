@@ -1,0 +1,124 @@
+//! 波形、频谱和电平均来自音频内核的仪表帧。
+@file:Unsafe
+
+import core.math
+import src.graphics as gfx
+import src.model
+import src.studio as st
+
+fun Trace(c: gfx.Canvas, s: ^st.Session, r: model.Box, tint: I64) {
+	for i in 0..7 {
+		let y = r.y + i as F64 * r.h / 6.0
+		c.Line(r.x, y, r.Right(), y, 0x76dacc, if i == 3 { 0.22 } else { 0.098 }, 1.0)
+	}
+	for i in 0..11 {
+		let x = r.x + i as F64 * r.w / 10.0
+		c.Line(x, r.y, x, r.Bottom(), 0x76dacc, 0.1, 1.0)
+	}
+	c.Clip(r)
+	for pass in 0..3 {
+		let width = if pass == 0 {
+			9.0
+		} else if pass == 1 {
+			4.0
+		} else {
+			1.8
+		}
+		let alpha = if pass == 0 {
+			0.045
+		} else if pass == 1 {
+			0.13
+		} else {
+			1.0
+		}
+		var u = r.x
+		var v = r.Cy() - s.scope.wave[0] * r.h * 0.58
+		for j in 1..256 {
+			let x = r.x + j as F64 * r.w / 255.0
+			let y = r.Cy() - s.scope.wave[j] * r.h * 0.58
+			c.Line(u, v, x, y, tint, alpha, width)
+			u = x
+			v = y
+		}
+	}
+	c.Unclip()
+}
+
+fun Spectrum(c: gfx.Canvas, s: ^st.Session, r: model.Box, tint: I64) {
+	let w = r.w / 40.0
+	for i in 0..40 {
+		let energy = s.scope.bars[i]
+		let h = math.Max(1.5, energy * r.h)
+		let x = r.x + i as F64 * w
+		let y = r.Bottom() - h
+		let color = model.Mix(0x376a67, tint, energy)
+		c.Tint(R(x, y, w * 0.72, h), 0.8, color, 0.9)
+		c.Tint(R(x, y, w * 0.72, 1.6), 0.5, if energy > 0.88 { GOLD } else { tint }, 0.8)
+	}
+}
+
+fun Monitor(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
+	c.Fill(r, 14.0, 0x090f13)
+	c.Shade(r.Inset(2.0), 12.0, model.Blend(0x102d32, 0x091b21), true)
+	c.Outline(r.Inset(0.5), 13.5, 0x35484f, 1.0, 1.0)
+	let x = r.x + 19.0
+	let w = r.w - 38.0
+	let y = r.y + 23.0
+	let preview = !s.active
+	let key = s.meter[8 + s.melody] as I32
+	let live = s.playing || s.meter[2] > 0.005
+	let led = if s.recording { RED } else { MINT }
+	c.Glow(x + 4.0, y, 13.0, 13.0, led, 0.44)
+	c.Dot(x + 4.0, y, 3.3, led, 1.0)
+	let status = if s.recording {
+		"录入中"
+	} else if preview {
+		"波形预览"
+	} else if live {
+		"实时输出"
+	} else {
+		"演奏就绪"
+	}
+	Text(c, R(x + 17.0, y - 11.0, 80.0, 22.0), status, 13, 600, led)
+	let timbre = if s.track == 3 { "鼓机" } else { model.PresetName(s.song.Read(s.track, model.PATCH)) }
+	Split(c, x + 87.0, y - 6.0, 12.0)
+	Text(c, R(x + 101.0, y - 11.0, 92.0, 22.0), timbre, 13, 500, 0xa2bec1)
+	if key > 0 {
+		Right(c, R(r.Right() - 191.0, y - 11.0, 92.0, 22.0), s.names[key], 16, 700, GOLD)
+		let freq = (440.0 * math.Pow(2.0, (key - 69) as F64 / 12.0) + 0.5) as I64
+		Right(c, R(r.Right() - 100.0, y - 11.0, 57.0, 22.0), s.digits[freq], 14, 600, INK)
+		Right(c, R(r.Right() - 42.0, y - 11.0, 23.0, 22.0), "Hz", 12, 500, SOFT)
+	} else {
+		Right(c, R(x, y - 11.0, w, 22.0), if s.rate == 44100 {
+			"44.1 kHz   /   STEREO"
+		} else if s.rate == 48000 {
+			"48 kHz   /   STEREO"
+		} else {
+			"STEREO"
+		}, 12, 600, 0x87acb4)
+	}
+	let area = R(x, r.y + 49.0, w, r.h - 86.0)
+	let split = w * 0.645
+	Trace(c, s, R(x, area.y, split, area.h), MINT)
+	Spectrum(c, s, R(x + split + 17.0, area.y, w - split - 17.0, area.h), MINT)
+	let n = st.Visible(s)
+	let gap = if n == 16 { 5.0 } else { 3.0 }
+	let stride = (w + gap) / n as F64
+	for i in 0..n as I64 {
+		let at = s.offset + i as I32
+		let slot = R(x + i as F64 * stride, r.Bottom() - 21.0, stride - gap, 5.0)
+		let on = s.playing && s.step == at
+		let color = if on {
+			GOLD
+		} else if i % 4 == 0 {
+			0x46676b
+		} else {
+			0x284249
+		}
+		c.Fill(slot, 1.7, color)
+		if on {
+			c.Glow(slot.Cx(), slot.Cy(), stride, 9.0, GOLD, 0.42)
+		}
+	}
+	_ = st.Zone(s, R(x, r.Bottom() - 31.0, w, 26.0), st.SEEK, 0)
+}

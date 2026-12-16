@@ -1,0 +1,26 @@
+import src.graphics as gfx
+import src.studio as st
+
+internal fun Draw(c: gfx.Canvas, s: ^st.Session) {
+	s.zones = 0
+	c.Fill(R(0.0, 0.0, s.width, s.height), 0.0, BG)
+	Toolbar(c, s)
+	if s.compact {
+		Monitor(c, s, R(12.0, 124.0, s.width - 24.0, 173.0))
+		MiniMix(c, s, R(12.0, 307.0, s.width - 24.0, 94.0))
+		SoundBank(c, s, R(12.0, 411.0, s.width - 24.0, 207.0))
+		Keyboard(c, s, R(12.0, 628.0, s.width - 24.0, 185.0))
+		Editor(c, s, R(12.0, 823.0, s.width - 24.0, s.height - 835.0))
+	} else {
+		let x = 290.0
+		let room = s.width - x - 24.0
+		let lw = (room - 16.0) * 0.465
+		Mixer(c, s, R(24.0, 92.0, 250.0, s.height - 282.0))
+		Monitor(c, s, R(x, 92.0, lw, 209.0))
+		SoundBank(c, s, R(x + lw + 16.0, 92.0, room - lw - 16.0, 209.0))
+		Keyboard(c, s, R(24.0, s.height - 174.0, s.width - 48.0, 154.0))
+		Editor(c, s, R(x, 317.0, room, s.height - 507.0))
+	}
+	Dialogs(c, s)
+	s.hot = st.Hit(s, s.mx, s.my)
+}

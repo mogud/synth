@@ -1,0 +1,174 @@
+import core.math
+import src.graphics as gfx
+import src.studio as st
+import src.model
+
+fun Message(id: I32) -> String {
+	match id {
+		1 => "工程已保存  ·  .synth"
+		2 => "工程已打开"
+		3 => "WAV 导出完成"
+		4 => "无法打开，请选择完整的 .synth 工程"
+		5 => "导出失败，请检查文件位置和可用空间"
+		6 => "音频设备不可用，仍可编辑和导出"
+		7 => "已复制小节，选择目标位置后粘贴"
+		8 => "已载入工程  ·  可撤销"
+		9 => "已清除  ·  可撤销"
+		10 => "请先复制同类型的小节"
+		11 => "录入中  ·  演奏会写入音轨，再按 R 结束"
+		12 => "工程未保存，请检查文件路径"
+		13 => "正在离线渲染 WAV…"
+		_ => ""
+	}
+}
+
+fun Library(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
+	let notes: Array[String, 4] = ["电钢琴与轻鼓点", "复古电子乐", "玻璃铃与弦乐", "从头编写四轨循环"]
+	let tempos: Array[String, 4] = ["104 BPM", "126 BPM", "80 BPM", "新建"]
+	for i in 0..4 {
+		let id = i as I32
+		let b = R(r.x + 20.0, r.y + 66.0 + i as F64 * 65.0, r.w - 40.0, 57.0)
+		let over = st.Zone(s, b, st.DEMO, id)
+		c.Fill(b, 9.0, if over { LINE } else { FACE })
+		if i < 3 {
+			Shape(c, R(b.x + 14.0, b.y + 17.0, 37.0, 23.0), if id == 0 {
+				0
+			} else if id == 1 {
+				3
+			} else {
+				1
+			}, Color(id), 1.9)
+		} else {
+			Middle(c, R(b.x + 12.0, b.y, 41.0, b.h), "+", 25, 500, DIM)
+		}
+		Text(c, R(b.x + 65.0, b.y + 6.0, 170.0, 23.0), model.SongName(id), 15, 600, INK)
+		Text(c, R(b.x + 65.0, b.y + 28.0, 170.0, 22.0), notes[i], 12, 500, SOFT)
+		Right(c, R(b.Right() - 105.0, b.y, 70.0, b.h), tempos[i], 13, 600, Color(id))
+		Chev(c, b.Right() - 17.0, b.Cy(), 1, DIM)
+	}
+	Middle(c, R(r.x, r.Bottom() - 42.0, r.w, 31.0), "载入会替换当前内容，可撤销。", 13, 500, DIM)
+}
+
+fun ChooseWave(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
+	let width = (r.w - 54.0) / 2.0
+	for i in 0..8 {
+		let id = i as I32
+		let selected = s.song.Read(s.melody, s.wave) == id
+		let a = R(r.x + 21.0 + (i % 2) as F64 * (width + 12.0), r.y + 67.0 + (i / 2) as F64 * 59.0, width, 50.0)
+		let over = st.Zone(s, a, st.CHOOSE, id)
+		c.Fill(a, 7.0, if selected {
+			0x28403e
+		} else if over {
+			LINE
+		} else {
+			FACE
+		})
+		if selected {
+			c.Outline(a.Inset(0.5), 6.5, MINT, 1.0, 1.0)
+		}
+		Shape(c, R(a.x + 14.0, a.Cy() - 10.0, 44.0, 20.0), id, MINT, 1.7)
+		Text(c, R(a.x + 71.0, a.y, a.w - 74.0, a.h), model.OscName(id), 14, 600, INK)
+	}
+}
+
+fun Primary(c: gfx.Canvas, s: ^st.Session, r: model.Box, label: String, id: I32, arg: I32) {
+	let over = st.Zone(s, r, id, arg)
+	c.Fill(r, 8.0, if over { 0x9af2d5 } else { MINT })
+	Middle(c, r, label, 15, 700, DEEP)
+}
+
+fun ExportPanel(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
+	let x = r.x + 24.0
+	let w = r.w - 48.0
+	Text(c, R(x, r.y + 63.0, w, 27.0), "PCM 16 bit   ·   48 kHz   ·   立体声", 15, 600, MINT)
+	Text(c, R(x, r.y + 99.0, w, 26.0), "循环次数", 13, 500, SOFT)
+	let cycle: Array[I32, 3] = [1, 2, 4]
+	let labels: Array[String, 3] = ["1 次", "2 次", "4 次"]
+	for i in 0..3 {
+		let stride = (w + 9.0) / 3.0
+		Chip(c, s, R(x + stride * i as F64, r.y + 133.0, stride - 9.0, 37.0), labels[i], st.REPEAT, cycle[i], cycle[i] == s.repeat, MINT)
+	}
+	let length = s.song.Steps() * s.repeat * 15 / s.song.Get(model.TEMPO) + 2
+	Text(c, R(x, r.y + 182.0, w, 23.0), "按当前混音导出，保留 2 秒余音", 13, 500, DIM)
+	Right(c, R(x, r.y + 182.0, w - 19.0, 23.0), s.digits[length], 14, 600, INK)
+	Right(c, R(x, r.y + 182.0, w, 23.0), "秒", 13, 500, SOFT)
+	if s.exporting {
+		Middle(c, R(x, r.y + 229.0, w, 42.0), "正在离线渲染…", 15, 600, MINT)
+	} else {
+		Primary(c, s, R(x, r.y + 229.0, w, 42.0), "导出 WAV", st.RENDER, 0)
+	}
+}
+
+fun Guide(c: gfx.Canvas, r: model.Box) {
+	let keys: Array[String, 10] = ["空格  /  Esc", "A  W  S  E  D …", "Z  /  X", "1  2  3  4", "R", "拖动空格", "拖动音符", "音符右端", "Ctrl + Z / Y", "Ctrl + O / S / E"]
+	let details: Array[String, 10] = ["播放或暂停  /  停止并归零", "演奏，按住 Shift 增强力度", "低八度  /  高八度", "底鼓、军鼓、踩镲、打击", "开关十六分音符量化录入", "绘制音符，横向拖动设定时值", "移动，右键或 Delete 删除", "拖动时值，滚轮查看高低音", "撤销  /  重做", "打开  /  保存  /  导出 WAV"]
+	for i in 0..10 {
+		let y = r.y + 60.0 + i as F64 * 34.0
+		if i % 2 == 0 {
+			c.Fill(R(r.x + 16.0, y, r.w - 32.0, 34.0), 6.0, FACE)
+		}
+		Text(c, R(r.x + 28.0, y, 128.0, 34.0), keys[i], 13, 600, MINT)
+		Text(c, R(r.x + 163.0, y, r.w - 178.0, 34.0), details[i], 13, 500, INK)
+	}
+	Middle(c, R(r.x, r.Bottom() - 42.0, r.w, 31.0), "M 静音    ·    S 独奏    ·    工程文件可在两端互开", 12, 500, DIM)
+}
+
+fun Dialogs(c: gfx.Canvas, s: ^st.Session) {
+	let top = if s.compact { s.viewTop } else { 0.0 }
+	let h = if s.compact && s.viewHeight > 1.0 { math.Min(s.viewHeight, s.height - top) } else { s.height }
+	let center = s.width * 0.5
+	if s.modal == st.NO_DIALOG {
+		let id = if s.exporting { 13i32 } else { s.alert }
+		if id != 0 {
+			let toast = R(center - 180.0, top + h - 69.0, 360.0, 43.0)
+			let color = if id == 4 || id == 5 || id == 6 || id == 12 { GOLD } else { MINT }
+			c.Fill(toast, 11.0, 0x101b21)
+			c.Outline(toast.Inset(0.5), 10.5, color, 0.69, 1.0)
+			Middle(c, toast, Message(id), 14, 600, color)
+		}
+		return
+	}
+	let m = s.modal
+	let heights: Array[F64, 8] = [0.0, 368.0, 296.0, 450.0, 195.0, 315.0, 185.0, 195.0]
+	let titles: Array[String, 8] = ["", "选择工程", "导出音频", "演奏与编辑", "替换未保存的工程？", "振荡器波形", "循环长度", "退出 Lin Synth？"]
+	let width = if s.compact { s.width - 26.0 } else { 480.0 }
+	let r = R(center - width / 2.0, top + math.Max(8.0, (h - heights[m]) / 2.0), width, heights[m])
+	s.zones = 0
+	let screen = R(0.0, 0.0, s.width, s.height)
+	c.Tint(screen, 0.0, 0x030709, 0.72)
+	_ = st.Zone(s, screen, st.BACK, 0)
+	Panel(c, r)
+	_ = st.Zone(s, r, st.BLOCK, 0)
+	Text(c, R(r.x + 23.0, r.y + 12.0, r.w - 80.0, 39.0), titles[m], 19, 700, INK)
+	let exit = R(r.Right() - 48.0, r.y + 12.0, 35.0, 35.0)
+	_ = Touch(c, s, exit, st.BACK, 0)
+	c.Line(exit.Cx() - 5.5, exit.Cy() - 5.5, exit.Cx() + 5.5, exit.Cy() + 5.5, SOFT, 1.0, 1.8)
+	c.Line(exit.Cx() + 5.5, exit.Cy() - 5.5, exit.Cx() - 5.5, exit.Cy() + 5.5, SOFT, 1.0, 1.8)
+	if m == st.LIBRARY {
+		Library(c, s, r)
+	}
+	if m == st.HELP {
+		Guide(c, r)
+	}
+	if m == st.EXPORT {
+		ExportPanel(c, s, r)
+	}
+	if m == st.WAVE_PICKER {
+		ChooseWave(c, s, r)
+	}
+	if m == st.LENGTH_PICKER {
+		let labels: Array[String, 4] = ["1 小节", "2 小节", "3 小节", "4 小节"]
+		let stride = (r.w - 36.0) / 4.0
+		for i in 0..4 {
+			let n = i as I32 + 1
+			Chip(c, s, R(r.x + 22.0 + i as F64 * stride, r.y + 69.0, stride - 8.0, 42.0), labels[i], st.LENGTH, n, n == s.song.Get(model.BARS), MINT)
+		}
+		Text(c, R(r.x + 23.0, r.y + 123.0, r.w - 46.0, 36.0), "只循环和导出选定长度，后面的小节会保留。", 13, 500, SOFT)
+	}
+	if m == st.OPEN_CONFIRM || m == st.QUIT_CONFIRM {
+		let quit = m == st.QUIT_CONFIRM
+		Text(c, R(r.x + 23.0, r.y + 65.0, r.w - 46.0, 32.0), "当前工程还有未保存的修改，继续会丢失这些修改。", 14, 500, SOFT)
+		Chip(c, s, R(r.x + 23.0, r.y + 127.0, 110.0, 41.0), "取消", st.BACK, 0, false, MINT)
+		Primary(c, s, R(r.Right() - 175.0, r.y + 127.0, 151.0, 41.0), if quit { "放弃并退出" } else { "选择文件" }, if quit { st.EXIT } else { st.OPEN }, 0)
+	}
+}

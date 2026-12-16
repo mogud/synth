@@ -1,0 +1,151 @@
+//! Web 入口。宿主只转交绘图原语、输入、PCM 设备与文件字节。
+@file:When(BuildTarget.ARCH == .Wasm32)
+@file:Unsafe
+
+import src.view
+import src.model
+import src.audio
+import src.studio as st
+import src.graphics as gfx
+
+unsafe var live: ?^st.Session = .None
+
+@Export("Start")
+pub fun Start() {
+	if live == .None {
+		live = .Some(st.New())
+	}
+}
+
+@Export("Read")
+pub fun Read(id: I32) -> I32 {
+	if let .Some(s) = live {
+		return match id {
+			0 => s.song.data as I32
+			1 => model.WORDS
+			2 => s.staging.data as I32
+			3 => s.meter as I32
+			4 => audio.SIGNALS
+			5 => s.revision
+			6 => s.commands as I32
+			7 => s.count
+			8 => st.Cursor(s)
+			9 => s.dirty as I32
+			10 => s.playing as I32
+			11 => s.active as I32
+			12 => s.step
+			13 => s.modal
+			14 => s.track
+			15 => s.tab
+			16 => s.alert
+			17 => s.exporting as I32
+			18 => s.zones
+			19 => s.recording as I32
+			_ => 0
+		}
+	}
+	0
+}
+
+@Export("Region")
+pub fun Region(index: I32, field: I32) -> F64 {
+	if let .Some(s) = live {
+		if index < 0 || index >= s.zones { return -1.0 }
+		let r = s.regions[index]
+		return match field {
+			0 => r.action as F64
+			1 => r.arg as F64
+			2 => r.rect.x
+			3 => r.rect.y
+			4 => r.rect.w
+			_ => r.rect.h
+		}
+	}
+	-1.0
+}
+
+@Export("Clear")
+pub fun Clear() {
+	if let .Some(s) = live {
+		s.count = 0
+	}
+}
+
+@Export("Load")
+pub fun Load() -> I32 {
+	if let .Some(s) = live {
+		return st.Import(s) as I32
+	}
+	0
+}
+
+@Export("Result")
+pub fun Result(id: I32) {
+	if let .Some(s) = live {
+		st.Result(s, id)
+	}
+}
+
+@Export("Meter")
+pub fun Meter(rate: I32) {
+	if let .Some(s) = live {
+		st.Meter(s, rate)
+	}
+}
+
+@Export("Resize")
+pub fun Resize(w: F64, h: F64, compact: I32) {
+	if let .Some(s) = live {
+		st.Resize(s, w, h, compact != 0)
+	}
+}
+
+@Export("Viewport")
+pub fun Viewport(y: F64, h: F64) {
+	if let .Some(s) = live {
+		s.viewTop = y
+		s.viewHeight = h
+	}
+}
+
+@Export("Frame")
+pub fun Frame(dt: F64) {
+	if let .Some(s) = live {
+		st.Advance(s, dt)
+		view.Draw(gfx.Canvas{}, s)
+	}
+}
+
+@Export("Pointer")
+pub fun Pointer(kind: I32, slot: I32, x: F64, y: F64, right: I32) {
+	if let .Some(s) = live {
+		st.Pointer(s, kind, slot, x, y, right != 0)
+	}
+}
+
+@Export("Wheel")
+pub fun Wheel(x: F64, y: F64, direction: I32) -> I32 {
+	if let .Some(s) = live {
+		return st.Wheel(s, x, y, direction) as I32
+	}
+	0
+}
+
+@Export("Key")
+pub fun Key(code: I32, down: I32, ctrl: I32, shift: I32) -> I32 {
+	if let .Some(s) = live {
+		return st.Key(s, code, down != 0, ctrl != 0, shift != 0) as I32
+	}
+	0
+}
+
+@Export("Blur")
+pub fun Blur() {
+	if let .Some(s) = live {
+		st.Blur(s)
+	}
+}
+
+pub fun Main() -> I64 {
+	0
+}

@@ -47,3 +47,10 @@ test-audio: engine
 [windows]
 soundcheck:
     {{lin}} run tools/soundcheck
+
+web:
+    {{lin}} build --target wasm32-none -o web/build/studio.wasm
+    {{lin}} build src/worklet --target wasm32-none -o web/build/engine.wasm
+
+serve port="4176": web
+    {{lin}} run tools/serve.lin -- {{port}}

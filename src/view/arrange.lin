@@ -1,0 +1,95 @@
+import src.graphics as gfx
+import src.model
+import src.studio as st
+
+// 每个片段从真实音符绘制缩略图，包络和声像仍属于所在音轨。
+fun MiniNotes(c: gfx.Canvas, s: ^st.Session, r: model.Box, t: I32, bar: I32, tint: I64) {
+	let w = r.w / 16.0
+	let rows = model.Rows(t)
+	let from = bar * 16
+	var min = 60i32
+	var max = -1i32
+	for row in 0..rows as I64 {
+		for i in 0..16 {
+			if s.song.Note(t, row as I32, from + i as I32) > 0 {
+				if min > row as I32 {
+					min = row as I32
+				}
+				if max < row as I32 {
+					max = row as I32
+				}
+			}
+		}
+	}
+	if max < 0 {
+		Middle(c, r, "+", 18, 400, DARK)
+		return
+	}
+	if t == 3 {
+		min = 0
+		max = 3
+	}
+	let h = r.h / (max - min + 1) as F64
+	for i in 0..16 {
+		let x = r.x + i as F64 * w
+		if i % 4 == 0 {
+			c.Line(x, r.y, x, r.Bottom(), tint, 0.13, 1.0)
+		}
+		for j in min as I64..max as I64 + 1 {
+			let row = j as I32
+			let note = s.song.Note(t, row, from + i as I32)
+			if note == 0 { continue }
+			let y = r.y + if t == 3 { row - min } else { max - row } as F64 * h
+			let len = model.Limit(note & 255, 1, 16 - i as I32)
+			let height = if t == 3 {
+				h * 0.67
+			} else if h > 6.0 {
+				5.0
+			} else {
+				2.8
+			}
+			c.Tint(R(x, y + h * 0.5 - height * 0.5, w * len as F64 - 1.2, height), 0.95, tint, 0.56 + (note >> 8) as F64 / 300.0)
+		}
+	}
+}
+
+fun Arrangement(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
+	let w = r.w / 4.0
+	let h = r.h / 4.0
+	let names: Array[String, 4] = ["01", "02", "03", "04"]
+	for i in 0..4 {
+		let x = r.x + i as F64 * w
+		let enabled = i as I32 < s.song.Get(model.BARS)
+		let label = R(x, r.y - 26.0, w, 26.0)
+		Middle(c, label, names[i], 13, 600, if enabled { SOFT } else { DARK })
+	}
+	for t in 0..4 {
+		let track = t as I32
+		let tint = Color(track)
+		let y = r.y + t as F64 * h
+		let label = R(r.x - if s.compact { 68.0 } else { 96.0 }, y + 3.0, if s.compact { 64.0 } else { 88.0 }, h - 6.0)
+		let hover = Touch(c, s, label, st.TRACK, track)
+		Middle(c, label, model.TrackName(track), 14, 600, if hover { INK } else { tint })
+		for i in 0..4 {
+			let x = r.x + i as F64 * w
+			let bar = i as I32
+			let b = R(x + 3.0, y + 3.0, w - 6.0, h - 6.0)
+			let selected = s.track == track && s.bar == bar
+			let over = st.Zone(s, b, st.CLIP, track * 4 + bar)
+			let enabled = bar < s.song.Get(model.BARS)
+			c.Fill(b, 7.0, if selected { model.Mix(WELL, tint, 0.22) } else { model.Mix(WELL, tint, 0.082) })
+			if selected || over {
+				c.Outline(b.Inset(0.5), 6.5, tint, if selected { 1.0 } else { 0.61 }, 1.6)
+			}
+			MiniNotes(c, s, b.Inset(8.0), track, bar, tint)
+			if !enabled || !s.song.Audible(track) {
+				c.Tint(b, 7.0, BG, 0.64)
+			}
+		}
+	}
+	if s.playing {
+		let x = r.x + (s.step as F64 + s.fraction) * r.w / 64.0
+		c.Line(x, r.y - 5.0, x, r.Bottom(), GOLD, 1.0, 1.8)
+		c.Dot(x, r.y - 6.0, 3.2, GOLD, 1.0)
+	}
+}

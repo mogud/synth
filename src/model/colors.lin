@@ -1,0 +1,29 @@
+//! 配色与插值使用 0xRRGGBB。这里不持有画刷或平台资源。
+
+internal struct Ramp {
+	internal a: I64
+	internal b: I64
+	internal c: I64
+	internal d: I64
+	internal e: I64
+}
+
+internal fun Mix(a: I64, b: I64, t: F64) -> I64 {
+	let r = (a >> 16 & 255) as F64
+	let g = (a >> 8 & 255) as F64
+	let blue = (a & 255) as F64
+	let red = r + ((b >> 16 & 255) as F64 - r) * t
+	let green = g + ((b >> 8 & 255) as F64 - g) * t
+	let last = blue + ((b & 255) as F64 - blue) * t
+	red as I64 << 16 | green as I64 << 8 | last as I64
+}
+
+internal fun Blend(a: I64, b: I64) -> Ramp {
+	Ramp{
+		a: a
+		b: Mix(a, b, 0.25)
+		c: Mix(a, b, 0.5)
+		d: Mix(a, b, 0.75)
+		e: b
+	}
+}

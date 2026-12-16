@@ -1,0 +1,51 @@
+//! 小节编辑以可见的 16 个步进为单位。跨边界延音在边界处裁切。
+import src.model
+
+internal fun CanPaste(s: ^Session) -> Bool {
+	s.clipTrack >= 0 && s.clipTrack == 3 == (s.track == 3)
+}
+
+fun ClearBar(song: model.Song, track: I32, bar: I32) {
+	let from = bar * 16
+	for r in 0..model.Rows(track) as I64 {
+		let row = r as I32
+		let start = song.Start(track, row, from)
+		if start >= 0 && start < from {
+			let note = song.Note(track, row, start)
+			song.Put(track, row, start, from - start, note >> 8)
+		}
+		for j in 0..16 {
+			song.Erase(track, row, from + j as I32)
+		}
+	}
+}
+
+fun PasteBar(dst: model.Song, track: I32, bar: I32, src: model.Song, other: I32, sourceBar: I32) {
+	ClearBar(dst, track, bar)
+	for r in 0..model.Rows(track) as I64 {
+		let row = r as I32
+		let prev = src.Start(other, row, sourceBar * 16)
+		if prev >= 0 && prev < sourceBar * 16 {
+			let note = src.Note(other, row, prev)
+			let length = prev + (note & 255) - sourceBar * 16
+			dst.Put(track, row, bar * 16, model.Limit(length, 1, 16), note >> 8)
+		}
+		for j in 0..16 {
+			let n = j as I32
+			let note = src.Note(other, row, sourceBar * 16 + n)
+			if note > 0 {
+				dst.Put(track, row, bar * 16 + n, model.Limit(note & 255, 1, 16 - n), note >> 8)
+			}
+		}
+	}
+}
+
+internal fun SwapBars(s: ^Session, from: I32, to: I32) {
+	if from == to || from / 4 == 3 != (to / 4 == 3) { return }
+	s.before.CopyFrom(s.song)
+	PasteBar(s.song, to / 4, to % 4, s.before, from / 4, from % 4)
+	PasteBar(s.song, from / 4, from % 4, s.before, to / 4, to % 4)
+	s.bar = to % 4
+	SetTrack(s, to / 4)
+	Commit(s)
+}

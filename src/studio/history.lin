@@ -1,0 +1,75 @@
+//! 容量固定的撤销环。拖动期间只发布试听快照，结束时作为一次编辑提交。
+@file:Unsafe
+
+import src.model
+
+fun At(s: ^Session, n: I32) -> model.Song {
+	model.Song{ data: s.history + n % HISTORY * model.WORDS }
+}
+
+fun Equal(a: model.Song, b: model.Song) -> Bool {
+	for i in 4..model.WORDS as I64 {
+		if a.data[i] != b.data[i] { return false }
+	}
+	true
+}
+
+internal fun Begin(s: ^Session) {
+	s.index = 0
+	s.start = 0
+	s.end = 0
+	s.saved.CopyFrom(s.song)
+	At(s, 0).CopyFrom(s.song)
+	s.dirty = false
+}
+
+internal fun CanUndo(s: ^Session) -> Bool {
+	s.index > s.start
+}
+
+internal fun CanRedo(s: ^Session) -> Bool {
+	s.index < s.end
+}
+
+internal fun Changed(s: ^Session) {
+	s.revision += 1
+	s.dirty = !Equal(s.saved, s.song)
+	s.step = model.Limit(s.step, 0, s.song.Steps() - 1)
+	let page = Visible(s)
+	s.offset = model.Limit(s.offset / page * page, 0, s.song.Steps() - page)
+}
+
+internal fun Commit(s: ^Session) {
+	if Equal(s.song, At(s, s.index)) { return }
+	s.index += 1
+	s.end = s.index
+	if s.index - s.start >= HISTORY {
+		s.start += 1
+	}
+	At(s, s.index).CopyFrom(s.song)
+	Changed(s)
+}
+
+internal fun Undo(s: ^Session, redo: Bool) {
+	if redo {
+		if !CanRedo(s) { return }
+		s.index += 1
+	} else {
+		if !CanUndo(s) { return }
+		s.index -= 1
+	}
+	s.song.CopyFrom(At(s, s.index))
+	s.selected = -1
+	Changed(s)
+}
+
+internal fun StageSave(s: ^Session) {
+	s.staging.CopyFrom(s.song)
+	s.staging.Seal()
+}
+
+internal fun Saved(s: ^Session) {
+	s.saved.CopyFrom(s.staging)
+	s.dirty = !Equal(s.saved, s.song)
+	Toast(s, 1)
+}

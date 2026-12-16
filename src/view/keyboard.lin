@@ -1,0 +1,119 @@
+@file:Unsafe
+
+import src.model
+import src.graphics as gfx
+import src.studio as st
+
+fun Octave(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
+	c.Fill(r, 8.0, WELL)
+	Arrow(c, s, R(r.x, r.y, 32.0, r.h), st.OCTAVE, -1, 0)
+	Arrow(c, s, R(r.Right() - 32.0, r.y, 32.0, r.h), st.OCTAVE, 1, 1)
+	Middle(c, r, s.names[(s.octave + 1) * 12], 15, 700, INK)
+}
+
+fun Keycap(c: gfx.Canvas, s: ^st.Session, r: model.Box, key: I32, base: I32, black: Bool) {
+	let over = st.Zone(s, r, st.KEY, key)
+	let playing = if key >= 36 && key <= 95 { s.meter[12 + key - 36] as I32 } else { 0 }
+	let pressed = s.held[key] > 0
+	let down = playing > 0 || pressed
+	let color = if pressed {
+		Color(s.melody)
+	} else if playing > 0 {
+		Color(playing - 1)
+	} else {
+		MINT
+	}
+	let dy = if down { 3.0 } else { 0.0 }
+	let label = st.KeyLabel(key - base)
+	if black {
+		c.Tint(R(r.x - 2.5, r.y + 4.5, r.w + 5.0, r.h + 1.5), 4.0, 0x000000, 0.16)
+		c.Tint(R(r.x - 1.0, r.y + 2.0, r.w + 2.0, r.h + 2.0), 4.0, 0x000000, 0.32)
+		c.Fill(r, 4.0, 0x090c0f)
+		let face = R(r.x + 1.0, r.y, r.w - 2.0, r.h - 5.0 + dy)
+		let top = if down {
+			model.Mix(WELL, color, 0.36)
+		} else if over {
+			0x485761
+		} else {
+			0x1d252c
+		}
+		c.Shade(face, 3.0, model.Blend(top, if down { color } else { 0x303942 }), true)
+		c.Line(face.x + 2.0, face.Bottom() - 1.5, face.Right() - 2.0, face.Bottom() - 1.5, 0xffffff, 0.15, 1.0)
+		Middle(c, R(face.x, face.Bottom() - 23.0, face.w, 20.0), label, 11, 600, if down { WELL } else { 0xc3cdd7 })
+	} else {
+		c.Fill(r, 4.0, if down { model.Mix(WELL, color, 0.68) } else { 0x747f88 })
+		let face = R(r.x, r.y, r.w, r.h - 5.0 + dy)
+		let a = if down {
+			model.Mix(color, WELL, 0.47)
+		} else if over {
+			0xbdc7ce
+		} else {
+			0x98a4af
+		}
+		let b = if down {
+			color
+		} else if over {
+			0xffffff
+		} else {
+			0xe2e8ec
+		}
+		let colors = model.Ramp{
+			a: a
+			b: model.Mix(a, b, 0.75)
+			c: b
+			d: b
+			e: if down { color } else { 0xd2dbe1 }
+		}
+		c.Shade(face, 3.5, colors, true)
+		if key % 12 == 0 {
+			Middle(c, R(face.x, face.Bottom() - 43.0, face.w, 18.0), s.names[key], 11, 600, 0x286359)
+		}
+		Middle(c, R(face.x, face.Bottom() - 25.0, face.w, 20.0), label, 12, 600, 0x354350)
+	}
+}
+
+fun Keys(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
+	c.Fill(r, 10.0, 0x090c0e)
+	let a = r.Inset(5.0)
+	let count = if s.compact { 20i32 } else { 36i32 }
+	let whites = if s.compact { 12.0 } else { 21.0 }
+	let w = a.w / whites
+	let base = (s.octave + 1) * 12
+	let first = if s.compact || base == 36 { base } else { base - 12 }
+	for pass in 0..2 {
+		var j = 0
+		for i in 0..count as I64 {
+			let key = first + i as I32
+			let black = st.Black(key)
+			let x = a.x + j as F64 * w
+			if pass == 0 && !black {
+				Keycap(c, s, R(x + 0.8, a.y, w - 1.6, a.h), key, base, false)
+			}
+			if pass == 1 && black {
+				Keycap(c, s, R(x - w * 0.3, a.y - 1.0, w * 0.60, a.h * 0.60), key, base, true)
+			}
+			if !black {
+				j += 1
+			}
+		}
+	}
+}
+
+fun Keyboard(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
+	Panel(c, r)
+	if s.compact {
+		Text(c, R(r.x + 14.0, r.y + 5.0, 90.0, 40.0), "演奏键盘", 15, 700, INK)
+		History(c, s, R(r.x + 124.0, r.y + 6.0, 38.0, 36.0), false)
+		History(c, s, R(r.x + 165.0, r.y + 6.0, 38.0, 36.0), true)
+		Octave(c, s, R(r.Right() - 119.0, r.y + 8.0, 104.0, 34.0))
+		Keys(c, s, R(r.x + 8.0, r.y + 50.0, r.w - 16.0, r.h - 59.0))
+		return
+	}
+	let x = r.x + 21.0
+	Text(c, R(x, r.y + 10.0, 153.0, 35.0), "演奏键盘", 16, 700, INK)
+	Text(c, R(x, r.y + 42.0, 193.0, 23.0), "A 到 ] 演奏    ·    1 – 4 鼓点", 12, 500, DIM)
+	Octave(c, s, R(x, r.y + 76.0, 112.0, 35.0))
+	Text(c, R(x + 126.0, r.y + 76.0, 76.0, 35.0), "Z / X 八度", 12, 500, SOFT)
+	Text(c, R(x, r.y + 119.0, 206.0, 25.0), if s.recording { "录入中   ·   R 结束录入" } else { "空格 播放     R 录入     Esc 停止" }, 12, 500, if s.recording { RED } else { DIM })
+	Keys(c, s, R(r.x + 243.0, r.y + 12.0, r.w - 256.0, r.h - 24.0))
+}

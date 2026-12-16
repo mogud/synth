@@ -1,0 +1,133 @@
+import core.math
+import src.graphics as gfx
+import src.model
+import src.studio as st
+
+fun Oscillator(c: gfx.Canvas, s: ^st.Session, r: model.Box, field: I32, tint: I64) {
+	let hot = st.Zone(s, r, st.WAVE, field)
+	let id = s.song.Read(s.melody, field)
+	c.Fill(r, 8.0, if hot { LINE } else { FACE })
+	c.Outline(r.Inset(0.5), 7.5, LINE, 0.88, 1.0)
+	Text(c, R(r.x + 12.0, r.y, 23.0, r.h), if field == model.OSC_A { "A" } else { "B" }, 15, 700, tint)
+	let width = if r.w > 210.0 { 55.0 } else { 32.0 }
+	Shape(c, R(r.x + 34.0, r.Cy() - 9.0, width, 18.0), id, tint, 1.65)
+	Text(c, R(r.x + width + 46.0, r.y, r.w - width - 68.0, r.h), model.OscName(id), 13, 600, INK)
+	Chev(c, r.Right() - 17.0, r.Cy(), 3, DIM)
+}
+
+fun Graph(c: gfx.Canvas, r: model.Box) {
+	c.Fill(r, 7.0, WELL)
+	for i in 1..4 {
+		let y = r.y + r.h * i as F64 / 4.0
+		c.Line(r.x, y, r.Right(), y, DARK, 0.21, 1.0)
+	}
+	for i in 1..8 {
+		let x = r.x + r.w * i as F64 / 8.0
+		c.Line(x, r.y, x, r.Bottom(), DARK, 0.17, 1.0)
+	}
+}
+
+fun Envelope(c: gfx.Canvas, s: ^st.Session, r: model.Box, tint: I64) {
+	Graph(c, r)
+	let a = s.song.Read(s.melody, model.ATTACK) as F64
+	let d = s.song.Read(s.melody, model.DECAY) as F64
+	let level = s.song.Read(s.melody, model.SUSTAIN) as F64 * 0.01
+	let release = s.song.Read(s.melody, model.RELEASE) as F64
+	let unit = (r.w - 24.0) / (a + d + release + 740.0)
+	let left = r.x + 12.0
+	let peak = left + unit * (a + 80.0)
+	let sustain = peak + unit * (d + 80.0)
+	let tail = sustain + unit * 500.0
+	let end = r.Right() - 12.0
+	let base = r.Bottom() - 10.0
+	let high = r.y + 10.0
+	let mid = base - (base - high) * level
+	c.Line(left, base, peak, high, tint, 1.0, 1.9)
+	c.Line(sustain, mid, tail, mid, tint, 1.0, 1.9)
+	var x1 = peak
+	var y1 = high
+	var x2 = tail
+	var y2 = mid
+	for j in 1..33 {
+		let f = j as F64 / 32.0
+		let v = (math.Exp(-3.9 * f) - 0.02024) / 0.97976
+		let u = peak + (sustain - peak) * f
+		let y = mid - (mid - high) * v
+		let right = tail + (end - tail) * f
+		let down = base - (base - mid) * v
+		c.Line(x1, y1, u, y, tint, 1.0, 1.9)
+		c.Line(x2, y2, right, down, tint, 1.0, 1.9)
+		x1 = u
+		y1 = y
+		x2 = right
+		y2 = down
+	}
+	c.Dot(peak, high, 3.1, tint, 1.0)
+	c.Dot(sustain, mid, 3.1, tint, 1.0)
+	c.Dot(tail, mid, 3.1, tint, 1.0)
+}
+
+fun FilterCurve(c: gfx.Canvas, s: ^st.Session, r: model.Box, tint: I64) {
+	Graph(c, r)
+	let f = s.song.Read(s.melody, model.CUTOFF) as F64 / 100.0
+	let hz = 90.0 + 14910.0 * f * f
+	let k = 2.0 - 1.79 * s.song.Read(s.melody, model.RESONANCE) as F64 / 100.0
+	var x = r.x + 6.0
+	var y = r.y + r.h * 0.40
+	for i in 1..81 {
+		let ratio = i as F64 / 80.0
+		let w = 30.0 * math.Pow(720.0, ratio) / hz
+		let db = -10.0 * math.Ln((1.0 - w * w) * (1.0 - w * w) + k * k * w * w) / 2.302585
+		let xx = r.x + 6.0 + ratio * (r.w - 12.0)
+		let yy = r.y + r.h * math.Clamp(0.40 - db / 48.0, 0.10, 0.92)
+		c.Line(x, y, xx, yy, tint, 1.0, 1.8)
+		x = xx
+		y = yy
+	}
+}
+
+fun Designer(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
+	let t = s.melody
+	let tint = Color(t)
+	let compact = s.compact
+	let gap = if compact { 14.0 } else { 33.0 }
+	let width = if compact { (r.w - gap) * 0.5 } else { (r.w - 2.0 * gap) * 0.287 }
+	let centerW = if compact { width } else { r.w - 2.0 * width - 2.0 * gap }
+	let h = if compact { 238.0 } else { r.h }
+	let x = r.x
+	let y = r.y
+	let middle = x + width + gap
+	let right = middle + centerW + gap
+	Text(c, R(x, y, width, 24.0), "双振荡器", 14, 600, INK)
+	Text(c, R(middle, y, centerW, 24.0), "包络  /  ADSR", 14, 600, INK)
+	let row = (h - 33.0) * 0.25
+	Oscillator(c, s, R(x, y + 31.0, width, row - 7.0), model.OSC_A, tint)
+	Oscillator(c, s, R(x, y + 31.0 + row, width, row - 7.0), model.OSC_B, tint)
+	Field(c, s, R(x, y + 32.0 + row * 2.0, width, 45.0), "B 混合", t, model.MIX, tint)
+	Field(c, s, R(x, y + 32.0 + row * 3.0, width, 45.0), "微调  /  音分", t, model.DETUNE, tint)
+	Envelope(c, s, R(middle, y + 31.0, centerW, h - 140.0), tint)
+	if compact {
+		let strip = R(x, y + h + 15.0, r.w, r.h - h - 15.0)
+		Text(c, R(x, strip.y, r.w, 24.0), "低通滤波器", 14, 600, INK)
+		FilterCurve(c, s, R(x, strip.y + 30.0, r.w, strip.h - 93.0), BLUE)
+		let stride = (strip.w + 16.0) / 3.0
+		let yy = strip.Bottom() - 50.0
+		Field(c, s, R(x, yy, stride - 16.0, 45.0), "截止", t, model.CUTOFF, BLUE)
+		Field(c, s, R(x + stride, yy, stride - 16.0, 45.0), "共振", t, model.RESONANCE, BLUE)
+		Field(c, s, R(x + stride * 2.0, yy, stride - 16.0, 45.0), "回声", t, model.DELAY, BLUE)
+	} else {
+		Split(c, middle - gap * 0.5, y, h)
+		Split(c, right - gap * 0.5, y, h)
+		Text(c, R(right, y, width, 24.0), "低通滤波器", 14, 600, INK)
+		FilterCurve(c, s, R(right, y + 31.0, width, h - 140.0), BLUE)
+		Field(c, s, R(right, y + h - 98.0, width, 45.0), "截止频率", t, model.CUTOFF, BLUE)
+		Field(c, s, R(right, y + h - 46.0, width, 45.0), "共振", t, model.RESONANCE, BLUE)
+	}
+	let step = (centerW + 16.0) * 0.5
+	let labels: Array[String, 4] = ["起音", "衰减", "延音", "释放"]
+	for i in 0..4 {
+		let xx = middle + (i % 2) as F64 * step
+		let yy = y + h - 98.0 + (i / 2) as F64 * 52.0
+		Field(c, s, R(xx, yy, step - 16.0, 45.0), labels[i], t, model.ATTACK + i as I32, tint)
+	}
+}

@@ -1,0 +1,162 @@
+import src.graphics as gfx
+import src.model
+import src.studio as st
+
+fun Project(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
+	let over = Touch(c, s, r, st.DIALOG, st.LIBRARY)
+	Text(c, R(r.x + 10.0, r.y, r.w - 33.0, r.h), model.SongName(s.song.Get(model.SONG)), 15, 600, if over { MINT } else { INK })
+	if s.dirty {
+		c.Dot(r.x + 80.0, r.Cy(), 3.0, GOLD, 1.0)
+	}
+	Chev(c, r.Right() - 14.0, r.Cy(), 3, DIM)
+}
+
+fun History(c: gfx.Canvas, s: ^st.Session, r: model.Box, redo: Bool) {
+	let enabled = if redo { st.CanRedo(s) } else { st.CanUndo(s) }
+	let over = enabled && Touch(c, s, r, if redo { st.REDO } else { st.UNDO }, 0)
+	let dx = if redo { -1.0 } else { 1.0 }
+	let color = if !enabled {
+		DARK
+	} else if over {
+		INK
+	} else {
+		SOFT
+	}
+	let x = r.Cx()
+	let y = r.Cy()
+	Chev(c, x - 5.0 * dx, y - 3.0, if redo { 1 } else { 0 }, color)
+	c.Line(x - 7.0 * dx, y - 3.0, x + 2.0 * dx, y - 3.0, color, 1.0, 1.7)
+	c.Line(x + 2.0 * dx, y - 3.0, x + 6.0 * dx, y - 1.0, color, 1.0, 1.7)
+	c.Line(x + 6.0 * dx, y - 1.0, x + 7.0 * dx, y + 2.0, color, 1.0, 1.7)
+	c.Line(x + 7.0 * dx, y + 2.0, x + 7.0 * dx, y + 6.0, color, 1.0, 1.7)
+}
+
+fun FileButton(c: gfx.Canvas, s: ^st.Session, r: model.Box, mode: I32, compact: Bool) {
+	let label = if mode == 0 {
+		"打开"
+	} else if mode == 1 {
+		"保存"
+	} else if s.exporting {
+		"导出中…"
+	} else {
+		"导出 WAV"
+	}
+	let action = if mode == 0 {
+		st.OPEN
+	} else if mode == 1 {
+		st.SAVE
+	} else {
+		st.DIALOG
+	}
+	let over = st.Zone(s, r, action, if mode == 2 { st.EXPORT } else { 0 })
+	if mode == 2 || over {
+		c.Fill(r, 8.0, if over { LINE } else { FACE })
+		c.Outline(r.Inset(0.5), 7.5, LINE, 0.9, 1.0)
+	}
+	let color = if mode == 2 {
+		MINT
+	} else if over {
+		INK
+	} else {
+		SOFT
+	}
+	let x = if compact { r.Cx() } else { r.x + 20.0 }
+	let y = r.Cy()
+	if mode == 0 {
+		c.Outline(R(x - 8.0, y - 5.0, 16.0, 11.5), 2.0, color, 1.0, 1.5)
+		c.Line(x - 7.0, y - 7.0, x - 1.5, y - 7.0, color, 1.0, 1.5)
+		c.Line(x - 7.0, y - 2.0, x + 7.0, y - 2.0, color, 1.0, 1.3)
+	} else if mode == 1 {
+		c.Outline(R(x - 7.0, y - 7.0, 14.0, 14.0), 2.0, color, 1.0, 1.5)
+		c.Outline(R(x - 3.0, y - 6.5, 6.0, 4.0), 0.5, color, 1.0, 1.4)
+		c.Outline(R(x - 4.0, y + 1.0, 8.0, 5.5), 0.7, color, 1.0, 1.4)
+	} else {
+		c.Line(x, y - 8.0, x, y + 2.0, color, 1.0, 1.7)
+		Chev(c, x, y + 0.5, 3, color)
+		c.Line(x - 7.0, y + 7.0, x + 7.0, y + 7.0, color, 1.0, 1.6)
+		c.Line(x - 7.0, y + 3.0, x - 7.0, y + 7.0, color, 1.0, 1.6)
+		c.Line(x + 7.0, y + 3.0, x + 7.0, y + 7.0, color, 1.0, 1.6)
+	}
+	if !compact {
+		Text(c, R(x + 16.0, r.y, r.w - 39.0, r.h), label, 13, 600, color)
+	}
+}
+
+fun Help(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
+	let over = Touch(c, s, r, st.DIALOG, st.HELP)
+	let color = if over { INK } else { DIM }
+	c.Outline(R(r.Cx() - 9.0, r.Cy() - 9.0, 18.0, 18.0), 9.0, color, 1.0, 1.5)
+	Middle(c, r, "?", 13, 700, color)
+}
+
+fun Transport(c: gfx.Canvas, s: ^st.Session, x: F64, y: F64, compact: Bool) {
+	let stop = R(x, y, 36.0, 38.0)
+	let over = Touch(c, s, stop, st.STOP, 0)
+	c.Fill(stop.Inset(11.0), 2.0, if over { INK } else { SOFT })
+	let play = R(x + 41.0, y, 88.0, 38.0)
+	let hover = st.Zone(s, play, st.TRANSPORT, 0)
+	c.Fill(play, 9.0, if hover { 0xa1f8dd } else { MINT })
+	if s.playing {
+		c.Fill(R(play.x + 18.0, y + 12.5, 4.0, 13.0), 1.0, DEEP)
+		c.Fill(R(play.x + 25.0, y + 12.5, 4.0, 13.0), 1.0, DEEP)
+	} else {
+		Triangle(c, play.x + 18.0, y + 19.0, 14.0, DEEP)
+	}
+	Text(c, R(play.x + 39.0, y, 42.0, 38.0), if s.playing { "暂停" } else { "播放" }, 15, 700, DEEP)
+	let rec = R(x + 134.0, y, 36.0, 38.0)
+	let hot = Touch(c, s, rec, st.RECORD, 0)
+	if s.recording {
+		c.Glow(rec.Cx(), rec.Cy(), 19.0, 19.0, RED, 0.45)
+	}
+	c.Dot(rec.Cx(), rec.Cy(), 7.0, RED, if hot || s.recording { 1.0 } else { 0.87 })
+	if s.recording {
+		c.Dot(rec.Cx(), rec.Cy(), 3.5, INK, 0.94)
+	}
+	let pos = x + 181.0
+	if !compact {
+		c.Fill(R(pos, y, 86.0, 38.0), 8.0, WELL)
+		Middle(c, R(pos, y, 86.0, 38.0), s.positions[s.step], 15, 600, if s.playing { MINT } else { SOFT })
+	}
+	let tx = if compact { pos } else { pos + 96.0 }
+	let tempo = R(tx, y, 127.0, 38.0)
+	c.Fill(tempo, 8.0, WELL)
+	Arrow(c, s, R(tx, y, 28.0, 38.0), st.TEMPO, -1, 0)
+	Arrow(c, s, R(tx + 99.0, y, 28.0, 38.0), st.TEMPO, 1, 1)
+	let focus = Touch(c, s, R(tx + 28.0, y, 71.0, 38.0), st.DRAG_VALUE, model.TEMPO)
+	Middle(c, R(tx + 29.0, y, 36.0, 38.0), s.digits[s.song.Get(model.TEMPO)], 17, 700, if focus { MINT } else { INK })
+	Text(c, R(tx + 68.0, y + 1.0, 32.0, 38.0), "BPM", 11, 600, DIM)
+	let bars = R(tx + 10.0 + tempo.w, y, if compact { 83.0 } else { 91.0 }, 38.0)
+	let length = Touch(c, s, bars, st.DIALOG, st.LENGTH_PICKER)
+	let names: Array[String, 4] = ["1 小节", "2 小节", "3 小节", "4 小节"]
+	Text(c, R(bars.x + 10.0, y, 52.0, 38.0), names[s.song.Get(model.BARS) - 1], 13, 600, if length { MINT } else { SOFT })
+	Chev(c, bars.Right() - 16.0, bars.Cy(), 3, DIM)
+}
+
+fun Toolbar(c: gfx.Canvas, s: ^st.Session) {
+	let w = s.width
+	let h = if s.compact { 113.0 } else { 72.0 }
+	c.Fill(R(0.0, 0.0, w, h), 0.0, 0x171b20)
+	Rule(c, 0.0, h - 1.0, w)
+	if s.compact {
+		Logo(c, 16.0, 29.0, 30.0, MINT)
+		Text(c, R(53.0, 0.0, 106.0, 57.0), "Lin Synth", 21, 700, INK)
+		Project(c, s, R(153.0, 10.0, 110.0, 38.0))
+		FileButton(c, s, R(w - 167.0, 10.0, 38.0, 38.0), 0, true)
+		FileButton(c, s, R(w - 127.0, 10.0, 38.0, 38.0), 1, true)
+		FileButton(c, s, R(w - 85.0, 10.0, 38.0, 38.0), 2, true)
+		Help(c, s, R(w - 45.0, 10.0, 38.0, 38.0))
+		Transport(c, s, (w - 401.0) / 2.0, 62.0, true)
+		return
+	}
+	Logo(c, 24.0, 36.0, 36.0, MINT)
+	Text(c, R(69.0, 0.0, 115.0, 71.0), "Lin Synth", 24, 700, INK)
+	Split(c, 193.0, 23.0, 26.0)
+	Project(c, s, R(206.0, 16.0, 116.0, 40.0))
+	History(c, s, R(336.0, 17.0, 36.0, 38.0), false)
+	History(c, s, R(373.0, 17.0, 36.0, 38.0), true)
+	Transport(c, s, w * 0.5 - 204.0, 17.0, false)
+	FileButton(c, s, R(w - 338.0, 17.0, 78.0, 38.0), 0, false)
+	FileButton(c, s, R(w - 258.0, 17.0, 78.0, 38.0), 1, false)
+	FileButton(c, s, R(w - 172.0, 17.0, 112.0, 38.0), 2, false)
+	Help(c, s, R(w - 54.0, 17.0, 36.0, 38.0))
+}

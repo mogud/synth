@@ -1,0 +1,10 @@
+* { box-sizing: border-box }
+html { color-scheme: dark; background: #101317; font: 15px/1.6 "Segoe UI","Microsoft YaHei UI",system-ui,sans-serif; color: #e9eef2 }
+body { margin: 0 }
+main { min-height: 100dvh; display: grid; place-items: center }
+canvas { display: block; outline: none; user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent }
+#startup { position: fixed; inset: 43% 5% auto; text-align: center; color: #74e4c2 }
+#guide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+body.drop canvas { outline: 3px dashed #74e4c2; outline-offset: -6px }
+body.compact main { min-height: auto }
+body.compact canvas { touch-action: pan-y pinch-zoom }

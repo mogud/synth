@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101317">
+  <title>Lin Synth · 音乐工作站</title>
+  <meta name="description" content="用 Lin 实时合成声音，在浏览器中演奏、设计音色、编排四轨循环并导出 WAV。">
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./studio.css">
+</head>
+<body>
+  <main>
+    <canvas tabindex="0" aria-label="Lin Synth 音乐工作站" aria-describedby="guide"></canvas>
+    <p id="guide">空格播放或暂停，Esc 停止，A 到 ] 演奏，数字 1 至 4 打鼓，R 录入，问号查看帮助。</p>
+    <div id="startup" role="status">正在加载 Lin Synth…</div>
+    <input id="project" type="file" accept=".synth" hidden>
+    <noscript>Lin Synth 需要启用 JavaScript 与 WebAssembly。</noscript>
+  </main>
+  <script type="module" src="./studio.mjs"></script>
+</body>
+</html>

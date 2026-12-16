@@ -1,0 +1,212 @@
+//! 两个宿主共用的编辑器状态。与平台的边界只有一次性命令、工程快照和仪表帧。
+@file:Unsafe
+
+import std.alloc
+import src.audio
+import src.model
+
+internal const ROLL: I32 = 0
+internal const BEAT: I32 = 1
+internal const ARRANGE: I32 = 2
+internal const DESIGN: I32 = 3
+internal const NO_DIALOG: I32 = 0
+internal const LIBRARY: I32 = 1
+internal const EXPORT: I32 = 2
+internal const HELP: I32 = 3
+internal const OPEN_CONFIRM: I32 = 4
+internal const WAVE_PICKER: I32 = 5
+internal const LENGTH_PICKER: I32 = 6
+internal const QUIT_CONFIRM: I32 = 7
+internal const OPEN_FILE: I32 = 11
+internal const SAVE_FILE: I32 = 12
+internal const BOUNCE: I32 = 13
+internal const QUIT: I32 = 14
+internal const HISTORY: I32 = 65
+internal const MAX_ZONES: I32 = 180
+
+internal struct Region {
+	internal rect: model.Box
+	internal action: I32
+	internal arg: I32
+}
+
+internal struct Session {
+	internal song: model.Song
+	internal staging: model.Song
+	internal before: model.Song
+	internal clipboard: model.Song
+	saved: model.Song
+	history: *I32
+	start: I32 = 0
+	index: I32 = 0
+	end: I32 = 0
+	internal dirty: Bool = false
+	internal revision: I32 = 1
+	internal commands: *I32
+	internal count: I32 = 0
+	internal rate: I32 = 48000
+	internal meter: *F32
+	internal scope: ^Scope
+	internal active: Bool = false
+	internal playing: Bool = false
+	internal step: I32 = 0
+	internal fraction: F64 = 0.0
+	internal follow: Bool = true
+	internal recording: Bool = false
+	internal track: I32 = 0
+	internal melody: I32 = 0
+	internal tab: I32 = 0
+	internal bases: Array[I32, 3] = [64, 52, 36]
+	internal octave: I32 = 4
+	internal offset: I32 = 0
+	internal selected: I32 = -1
+	internal row: I32 = -1
+	internal velocity: I32 = 100
+	internal bar: I32 = 0
+	internal clipTrack: I32 = -1
+	internal clipBar: I32 = 0
+	internal modal: I32 = 0
+	internal wave: I32 = 0
+	internal repeat: I32 = 1
+	internal exporting: Bool = false
+	internal alert: I32 = 0
+	internal ttl: F64 = 0.0
+	internal width: F64 = 1440.0
+	internal height: F64 = 900.0
+	internal compact: Bool = false
+	internal viewTop: F64 = 0.0
+	internal viewHeight: F64 = 0.0
+	internal time: F64 = 0.0
+	internal mx: F64 = -100.0
+	internal my: F64 = -100.0
+	internal hot: I32 = -1
+	internal regions: *Region
+	internal zones: I32 = 0
+	internal capture: I32 = -1
+	internal target: Region = Region{ rect: model.Box{}; action: 0; arg: 0 }
+	internal downX: F64 = 0.0
+	internal downY: F64 = 0.0
+	internal moved: Bool = false
+	internal startValue: I32 = 0
+	internal startStep: I32 = 0
+	internal startRow: I32 = 0
+	internal drag: I32 = 0
+	internal grab: I32 = 0
+	internal lastCell: I32 = -1
+	internal hoverStep: I32 = -1
+	internal hoverRow: I32 = -1
+	internal held: Array[I32, 128] = Array.Zero()
+	fingers: Array[I32, 16] = Array.Zero()
+	keys: Array[I32, 256] = Array.Zero()
+	internal names: List[String]
+	internal digits: List[String]
+	internal percentages: List[String]
+	internal millis: List[String]
+	internal positions: List[String]
+}
+
+internal fun PitchName(n: I32) -> String {
+	match n % 12 {
+		0 => "C"
+		1 => "C#"
+		2 => "D"
+		3 => "D#"
+		4 => "E"
+		5 => "F"
+		6 => "F#"
+		7 => "G"
+		8 => "G#"
+		9 => "A"
+		10 => "A#"
+		_ => "B"
+	}
+}
+
+internal fun Black(key: I32) -> Bool {
+	let n = key % 12
+	n == 1 || n == 3 || n == 6 || n == 8 || n == 10
+}
+
+internal fun New() -> ^Session {
+	let s = box Session{
+		song: model.New()
+		staging: model.New()
+		before: model.New()
+		clipboard: model.New()
+		saved: model.New()
+		history: alloc.Alloc[I32](HISTORY as I64 * model.WORDS as I64)
+		meter: alloc.Alloc[F32](audio.SIGNALS as I64)
+		scope: NewScope()
+		commands: alloc.Alloc[I32](256)
+		regions: alloc.Alloc[Region](MAX_ZONES as I64)
+		names: []
+		digits: []
+		percentages: []
+		millis: []
+		positions: []
+	}
+	// 只在启动时格式化。WASM 帧循环不会持续生成临时字符串。
+	for i in 0..128 {
+		s.names.Push(PitchName(i as I32) + I64ToString(i / 12 - 1))
+	}
+	for i in 0..2501 {
+		s.digits.Push(I64ToString(i))
+		if i <= 100 {
+			s.percentages.Push(I64ToString(i) + "%")
+		}
+		if i <= 2400 {
+			s.millis.Push(I64ToString(i) + " ms")
+		}
+	}
+	for i in 0..64 {
+		s.positions.Push("0" + I64ToString(i / 16 + 1) + " . " + I64ToString(i % 16 / 4 + 1) + " . " + I64ToString(i % 4 + 1))
+	}
+	model.Load(s.song, 0)
+	Begin(s)
+	s.meter[0] = -1.0
+	PreviewScope(s)
+	s
+}
+
+internal fun Dispose(s: ^Session) {
+	s.song.Dispose()
+	s.staging.Dispose()
+	s.before.Dispose()
+	s.saved.Dispose()
+	s.clipboard.Dispose()
+	alloc.Free(s.history)
+	alloc.Free(s.meter)
+	alloc.Free(s.commands)
+	alloc.Free(s.regions)
+}
+
+internal fun Emit(s: ^Session, op: I32, track: I32, key: I32, strength: I32) {
+	if s.count >= 64 { return }
+	let out = s.commands + s.count * 4
+	out[0] = op
+	out[1] = track
+	out[2] = key
+	out[3] = strength
+	s.count += 1
+}
+
+internal fun Toast(s: ^Session, id: I32) {
+	s.alert = id
+	s.ttl = if id == 0 { 0.0 } else { 2.5 }
+}
+
+internal fun Visible(s: ^Session) -> I32 {
+	if s.compact || s.song.Steps() % 32 != 0 {
+		16
+	} else {
+		32
+	}
+}
+
+internal fun Rows(s: ^Session) -> I32 {
+	if s.compact {
+		14
+	} else {
+		17
+	}
+}

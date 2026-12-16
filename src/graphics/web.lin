@@ -1,0 +1,78 @@
+//! Canvas 2D 只提供绘图原语。布局、控件和命中区域来自共用的 Lin 视图。
+@file:When(BuildTarget.ARCH == .Wasm32)
+@file:Unsafe
+
+import src.model
+
+internal struct Canvas {
+	internal token: I32 = 0
+}
+
+@Extern("box", lib: "paint")
+fun fill(x: F64, y: F64, w: F64, h: F64, r: F64, rgb: I32, alpha: F64, width: F64)
+
+@Extern("line", lib: "paint")
+fun draw(x: F64, y: F64, u: F64, v: F64, rgb: I32, alpha: F64, width: F64)
+
+@Extern("dot", lib: "paint")
+fun dot(x: F64, y: F64, r: F64, rgb: I32, alpha: F64)
+
+@Extern("label", lib: "paint")
+fun label(x: F64, y: F64, w: F64, h: F64, ptr: I32, n: I32, size: I32, weight: I32, align: I32, rgb: I32)
+
+@Extern("shade", lib: "paint")
+fun shade(x: F64, y: F64, w: F64, h: F64, r: F64, a: I32, b: I32, c: I32, d: I32, e: I32, vertical: I32)
+
+@Extern("glow", lib: "paint")
+fun glow(x: F64, y: F64, rx: F64, ry: F64, rgb: I32, alpha: F64)
+
+@Extern("clip", lib: "paint")
+fun clip(x: F64, y: F64, w: F64, h: F64)
+
+@Extern("pop", lib: "paint")
+fun pop()
+
+def Canvas {
+	internal fun Fill(self, r: model.Box, radius: F64, rgb: I64) {
+		fill(r.x, r.y, r.w, r.h, radius, rgb as I32, 1.0, 0.0)
+	}
+
+	internal fun Tint(self, r: model.Box, radius: F64, rgb: I64, alpha: F64) {
+		fill(r.x, r.y, r.w, r.h, radius, rgb as I32, alpha, 0.0)
+	}
+
+	internal fun Outline(self, r: model.Box, radius: F64, rgb: I64, alpha: F64, width: F64) {
+		fill(r.x, r.y, r.w, r.h, radius, rgb as I32, alpha, width)
+	}
+
+	internal fun Line(self, x: F64, y: F64, u: F64, v: F64, rgb: I64, alpha: F64, width: F64) {
+		draw(x, y, u, v, rgb as I32, alpha, width)
+	}
+
+	internal fun Dot(self, x: F64, y: F64, radius: F64, rgb: I64, alpha: F64) {
+		dot(x, y, radius, rgb as I32, alpha)
+	}
+
+	internal fun Text(self, r: model.Box, s: String, size: I64, weight: I64, align: I64, rgb: I64) {
+		if s.Len() == 0 { return }
+		pin (s) {
+			label(r.x, r.y, r.w, r.h, s.AsPtr() as I32, s.Len() as I32, size as I32, weight as I32, align as I32, rgb as I32)
+		}
+	}
+
+	internal fun Shade(self, r: model.Box, radius: F64, colors: model.Ramp, vertical: Bool) {
+		shade(r.x, r.y, r.w, r.h, radius, colors.a as I32, colors.b as I32, colors.c as I32, colors.d as I32, colors.e as I32, vertical as I32)
+	}
+
+	internal fun Glow(self, x: F64, y: F64, rx: F64, ry: F64, rgb: I64, alpha: F64) {
+		glow(x, y, rx, ry, rgb as I32, alpha)
+	}
+
+	internal fun Clip(self, r: model.Box) {
+		clip(r.x, r.y, r.w, r.h)
+	}
+
+	internal fun Unclip(self) {
+		pop()
+	}
+}

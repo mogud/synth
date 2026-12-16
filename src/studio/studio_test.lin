@@ -1,0 +1,117 @@
+@file:When(BuildTarget.IS_TEST)
+@file:Unsafe
+
+import std.testing
+import src.model
+import src.audio
+
+@Test
+fun TestSaveAndUndo(t: ^testing.Test) {
+	let s = New()
+	defer Dispose(s)
+	t.Assert(!s.dirty)
+	Action(s, TEMPO, 5)
+	t.Assert(s.dirty)
+	StageSave(s)
+	t.Assert(s.staging.Valid())
+	Saved(s)
+	t.Assert(!s.dirty)
+	Action(s, TEMPO, 2)
+	Undo(s, false)
+	t.Assert(!s.dirty)
+	Undo(s, true)
+	t.Equal(s.song.Get(model.TEMPO), 111)
+	t.Assert(Import(s))
+	t.Equal(s.song.Get(model.TEMPO), 109)
+	s.staging.data[0] = 10
+	t.Assert(!Import(s))
+	t.Equal(s.song.Get(model.TEMPO), 109)
+	for i in 0..78 {
+		Action(s, TEMPO, if i % 2 == 0 { 1 } else { -1 })
+	}
+	for i in 0..64 {
+		t.Assert(CanUndo(s))
+		Undo(s, false)
+	}
+	t.Assert(!CanUndo(s))
+	t.Assert(CanRedo(s))
+	Action(s, TEMPO, 4)
+	t.Assert(!CanRedo(s))
+}
+
+@Test
+fun TestGridGestures(t: ^testing.Test) {
+	let s = New()
+	defer Dispose(s)
+	Action(s, DEMO, 3)
+	let r = model.Rect(0.0, 0.0, 640.0, 340.0)
+	_ = Zone(s, r, PIANO, 0)
+	Pointer(s, 1, 0, 7.0, 8.0, false)
+	Pointer(s, 0, 0, 64.0, 8.0, false)
+	Pointer(s, 2, 0, 64.0, 8.0, false)
+	t.Equal(s.song.Note(0, 44, 0), 25604)
+	Pointer(s, 1, 0, 26.0, 8.0, false)
+	Pointer(s, 0, 0, 87.0, 29.0, false)
+	Pointer(s, 2, 0, 87.0, 29.0, false)
+	t.Equal(s.song.Note(0, 43, 3), 25604)
+	t.Equal(s.song.Note(0, 44, 0), 0)
+	Pointer(s, 1, 0, 138.0, 29.0, false)
+	Pointer(s, 0, 0, 189.0, 29.0, false)
+	Pointer(s, 2, 0, 189.0, 29.0, false)
+	t.Equal(s.song.Note(0, 43, 3) & 255, 7)
+	Pointer(s, 1, 0, 108.0, 29.0, true)
+	Pointer(s, 2, 0, 108.0, 29.0, true)
+	t.Equal(s.song.Note(0, 43, 3), 0)
+	Undo(s, false)
+	t.Equal(s.song.Note(0, 43, 3) & 255, 7)
+	SetTab(s, BEAT)
+	s.zones = 0
+	_ = Zone(s, r, DRUM_GRID, 0)
+	Pointer(s, 1, 0, 15.0, 33.0, false)
+	Pointer(s, 0, 0, 36.0, 33.0, false)
+	Pointer(s, 2, 0, 36.0, 33.0, false)
+	t.Assert(s.song.Note(3, 0, 0) > 0 && s.song.Note(3, 0, 1) > 0)
+	Undo(s, false)
+	t.Equal(s.song.Note(3, 0, 0), 0)
+}
+
+@Test
+fun TestLive(t: ^testing.Test) {
+	let s = New()
+	defer Dispose(s)
+	Action(s, DEMO, 3)
+	s.count = 0
+	Action(s, RECORD, 0)
+	t.Assert(s.playing && s.recording)
+	t.Assert(Key(s, 65, true, false, false))
+	t.Assert(s.song.Note(0, 24, 0) > 0)
+	Finger(s, 1, 60, 90)
+	t.Equal(s.held[60], 2)
+	Action(s, OCTAVE, 1)
+	_ = Key(s, 65, false, false, false)
+	t.Equal(s.held[60], 1)
+	Finger(s, 1, 0, 0)
+	t.Equal(s.held[60], 0)
+	t.Equal(s.commands[(s.count - 1) * 4], audio.OFF)
+	_ = Key(s, 49, true, false, false)
+	t.Assert(s.song.Note(3, 0, 0) > 0)
+	Stop(s)
+	t.Assert(!s.playing && !s.recording)
+}
+
+@Test
+fun TestArrangement(t: ^testing.Test) {
+	let s = New()
+	defer Dispose(s)
+	Action(s, TAB, ARRANGE)
+	Action(s, COPY, 0)
+	s.track = 1
+	s.bar = 2
+	Action(s, PASTE, 0)
+	t.Equal(s.song.Note(1, 33, 32), s.song.Note(0, 33, 0))
+	SwapBars(s, 0, 1)
+	t.Equal(s.song.Note(0, 33, 16), 111 * 256 + 3)
+	t.Equal(s.song.Note(0, 33, 0), 0)
+	s.song.Seal()
+	t.Assert(s.song.Valid())
+}

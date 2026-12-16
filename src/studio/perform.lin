@@ -1,0 +1,135 @@
+//! 用持有计数合并键盘、鼠标与多个触点。同一音高的最后一个触点松开才释放声部。
+import src.audio
+import src.model
+
+internal fun Code(offset: I32) -> I32 {
+	let codes: Array[I32, 20] = [65, 87, 83, 69, 68, 70, 84, 71, 89, 72, 85, 74, 75, 79, 76, 80, 186, 222, 219, 221]
+	if offset < 0 || offset >= 20 { return 0 }
+	codes[offset]
+}
+
+internal fun KeyLabel(offset: I32) -> String {
+	let names: Array[String, 20] = ["A", "W", "S", "E", "D", "F", "T", "G", "Y", "H", "U", "J", "K", "O", "L", "P", ";", "'", "[", "]"]
+	if offset < 0 || offset >= 20 { return "" }
+	names[offset]
+}
+
+fun WriteNote(s: ^Session, track: I32, row: I32, velocity: I32) {
+	if !s.recording || !s.playing { return }
+	let step = (s.step + if s.fraction > 0.5 { 1 } else { 0 }) % s.song.Steps()
+	s.song.Put(track, row, step, if track == 3 { 1 } else { 2 }, velocity)
+	Commit(s)
+}
+
+fun Hold(s: ^Session, key: I32, velocity: I32) {
+	if key < 24 || key > 96 { return }
+	s.held[key] += 1
+	if s.held[key] == 1 {
+		Emit(s, audio.NOTE, s.melody, key, velocity)
+		WriteNote(s, s.melody, key - model.LOW, velocity)
+	}
+}
+
+fun Lift(s: ^Session, key: I32) {
+	if key <= 0 || key > 96 || s.held[key] == 0 { return }
+	s.held[key] -= 1
+	if s.held[key] == 0 {
+		Emit(s, audio.OFF, 0, key, 0)
+	}
+}
+
+internal fun Finger(s: ^Session, slot: I32, key: I32, velocity: I32) {
+	if slot < 0 || slot >= 16 || s.fingers[slot] == key { return }
+	Lift(s, s.fingers[slot])
+	s.fingers[slot] = key
+	Hold(s, key, velocity)
+}
+
+internal fun HitDrum(s: ^Session, row: I32) {
+	Emit(s, audio.PREVIEW, 3, row, s.velocity)
+	WriteNote(s, 3, row, s.velocity)
+}
+
+internal fun Release(s: ^Session) {
+	s.held = Array.Zero()
+	s.fingers = Array.Zero()
+	s.keys = Array.Zero()
+	Emit(s, audio.PANIC, 0, 0, 0)
+}
+
+internal fun Key(s: ^Session, code: I32, down: Bool, ctrl: Bool, shift: Bool) -> Bool {
+	if code < 0 || code >= 256 { return false }
+	if !down {
+		let key = s.keys[code]
+		s.keys[code] = 0
+		Lift(s, key)
+		return key != 0
+	}
+	if s.keys[code] != 0 { return true }
+	if code == 27 {
+		if s.modal != NO_DIALOG {
+			s.modal = NO_DIALOG
+		} else {
+			Stop(s)
+		}
+		return true
+	}
+	if s.modal != NO_DIALOG { return false }
+	if ctrl {
+		if code == 90 {
+			Undo(s, shift)
+		} else if code == 89 {
+			Undo(s, true)
+		} else if code == 83 {
+			Action(s, SAVE, 0)
+		} else if code == 79 {
+			Action(s, OPEN, 0)
+		} else if code == 69 {
+			Action(s, DIALOG, EXPORT)
+		} else if code == 67 && s.tab == ARRANGE {
+			Action(s, COPY, 0)
+		} else if code == 86 && s.tab == ARRANGE {
+			Action(s, PASTE, 0)
+		} else {
+			return false
+		}
+		return true
+	}
+	if code == 32 {
+		Action(s, TRANSPORT, 0)
+		return true
+	}
+	if code == 36 {
+		Seek(s, 0)
+		return true
+	}
+	if code == 90 || code == 88 {
+		Action(s, OCTAVE, if code == 90 { -1 } else { 1 })
+		return true
+	}
+	if code == 46 || code == 8 {
+		Action(s, REMOVE, 0)
+		return true
+	}
+	if code == 82 {
+		Action(s, RECORD, 0)
+		return true
+	}
+	if code == 191 {
+		s.modal = HELP
+		return true
+	}
+	if code >= 49 && code <= 52 {
+		HitDrum(s, code - 49)
+		return true
+	}
+	for i in 0..20 {
+		if code == Code(i as I32) {
+			let key = (s.octave + 1) * 12 + i as I32
+			s.keys[code] = key
+			Hold(s, key, if shift { 123 } else { 99 })
+			return true
+		}
+	}
+	false
+}

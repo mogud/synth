@@ -1,0 +1,345 @@
+//! 视图的操作编号。鼠标、触控和键盘统一走下面的编辑命令。
+import src.model
+import src.audio
+
+internal const TRANSPORT: I32 = 1
+internal const STOP: I32 = 2
+internal const RECORD: I32 = 3
+internal const UNDO: I32 = 4
+internal const REDO: I32 = 5
+internal const SAVE: I32 = 6
+internal const OPEN: I32 = 7
+internal const DIALOG: I32 = 8
+internal const DEMO: I32 = 9
+internal const TRACK: I32 = 10
+internal const MUTE: I32 = 11
+internal const SOLO: I32 = 12
+internal const PRESET: I32 = 13
+internal const TAB: I32 = 14
+internal const WAVE: I32 = 15
+internal const CHOOSE: I32 = 16
+internal const OCTAVE: I32 = 17
+internal const TEMPO: I32 = 18
+internal const LENGTH: I32 = 19
+internal const PAGE: I32 = 20
+internal const TRANSPOSE: I32 = 21
+internal const CLEAR: I32 = 22
+internal const COPY: I32 = 23
+internal const PASTE: I32 = 24
+internal const REPEAT: I32 = 25
+internal const RENDER: I32 = 26
+internal const PAD: I32 = 27
+internal const FOLLOW: I32 = 28
+internal const BACK: I32 = 29
+internal const EXIT: I32 = 30
+internal const ADJUST: I32 = 31
+internal const DRAG_VALUE: I32 = 32
+internal const KEY: I32 = 33
+internal const PIANO: I32 = 34
+internal const DRUM_GRID: I32 = 35
+internal const CLIP: I32 = 36
+internal const SEEK: I32 = 37
+internal const VELOCITY: I32 = 38
+internal const REMOVE: I32 = 39
+internal const OCT_SELECT: I32 = 40
+internal const BLOCK: I32 = 41
+
+internal fun SetTab(s: ^Session, tab: I32) {
+	s.tab = tab
+	if tab == BEAT {
+		s.track = 3
+	}
+	if tab == ROLL || tab == DESIGN {
+		s.track = s.melody
+	}
+	s.selected = -1
+}
+
+internal fun SetTrack(s: ^Session, track: I32) {
+	s.track = track
+	if track != 3 {
+		s.melody = track
+	}
+	if s.tab != ARRANGE {
+		if track == 3 {
+			s.tab = BEAT
+		} else if s.tab == BEAT {
+			s.tab = ROLL
+		}
+	}
+	s.selected = -1
+}
+
+internal fun Stop(s: ^Session) {
+	Release(s)
+	s.playing = false
+	s.recording = false
+	s.step = 0
+	s.fraction = 0.0
+	s.offset = 0
+	s.follow = true
+	Emit(s, audio.STOP, 0, 0, 0)
+}
+
+fun Toggle(s: ^Session) {
+	s.playing = !s.playing
+	if s.playing {
+		Emit(s, audio.PLAY, 0, 0, 0)
+	} else {
+		s.recording = false
+		Emit(s, audio.PAUSE, 0, 0, 0)
+	}
+}
+
+internal fun Seek(s: ^Session, step: I32) {
+	s.step = model.Limit(step, 0, s.song.Steps() - 1)
+	s.fraction = 0.0
+	s.offset = s.step / Visible(s) * Visible(s)
+	Emit(s, audio.SEEK, 0, s.step, 0)
+}
+
+fun Loaded(s: ^Session) {
+	Stop(s)
+	s.track = 0
+	s.melody = 0
+	s.tab = ROLL
+	s.modal = NO_DIALOG
+	s.bases = [64, 52, 36]
+	s.octave = 4
+	s.selected = -1
+	s.velocity = 100
+	s.bar = 0
+	s.clipTrack = -1
+	s.revision += 1
+}
+
+internal fun Import(s: ^Session) -> Bool {
+	if !s.staging.Valid() {
+		Toast(s, 4)
+		return false
+	}
+	s.song.CopyFrom(s.staging)
+	Begin(s)
+	Loaded(s)
+	Toast(s, 2)
+	true
+}
+
+internal fun Result(s: ^Session, status: I32) {
+	if status == 1 {
+		Saved(s)
+		return
+	}
+	if status == 3 || status == 5 {
+		s.exporting = false
+	}
+	if status == 6 {
+		Stop(s)
+	}
+	Toast(s, status)
+}
+
+internal fun Adjust(s: ^Session, field: I32, value: I32) {
+	if field < 0 {
+		s.velocity = model.Limit(value, 1, 127)
+		if s.selected >= 0 {
+			let note = s.song.Note(s.track, s.row, s.selected)
+			if note != 0 {
+				s.song.Put(s.track, s.row, s.selected, note & 255, s.velocity)
+			}
+		}
+	} else {
+		s.song.Set(field, value)
+	}
+	s.revision += 1
+}
+
+internal fun PitchScroll(s: ^Session, delta: I32) {
+	let t = s.melody
+	s.bases[t] = model.Limit(s.bases[t] + delta, model.LOW, model.HIGH - Rows(s) + 1)
+}
+
+internal fun Action(s: ^Session, id: I32, arg: I32) {
+	if id == TRANSPORT {
+		Toggle(s)
+		return
+	}
+	if id == STOP {
+		Stop(s)
+		return
+	}
+	if id == RECORD {
+		s.recording = !s.recording
+		if s.recording && !s.playing {
+			Toggle(s)
+		}
+		if s.recording {
+			Toast(s, 11)
+		}
+		return
+	}
+	if id == UNDO || id == REDO {
+		Undo(s, id == REDO)
+		return
+	}
+	if id == SAVE {
+		StageSave(s)
+		Emit(s, SAVE_FILE, 0, 0, 0)
+		return
+	}
+	if id == OPEN {
+		if s.dirty && s.modal != OPEN_CONFIRM {
+			s.modal = OPEN_CONFIRM
+			return
+		}
+		s.modal = NO_DIALOG
+		Emit(s, OPEN_FILE, 0, 0, 0)
+		return
+	}
+	if id == EXIT {
+		Emit(s, QUIT, 0, 0, 0)
+		return
+	}
+	if id == DIALOG {
+		s.modal = arg
+		return
+	}
+	if id == BACK {
+		s.modal = NO_DIALOG
+		return
+	}
+	if id == DEMO {
+		model.Load(s.song, arg)
+		Loaded(s)
+		Commit(s)
+		Toast(s, 8)
+		return
+	}
+	if id == TRACK {
+		SetTrack(s, arg)
+		return
+	}
+	if id == TAB {
+		SetTab(s, arg)
+		return
+	}
+	if id == MUTE || id == SOLO {
+		let field = model.Param(arg, if id == MUTE { model.MUTE } else { model.SOLO })
+		s.song.Set(field, 1 - s.song.Get(field))
+		Commit(s)
+		return
+	}
+	if id == PRESET {
+		model.Preset(s.song, s.melody, arg)
+		Commit(s)
+		if !s.playing {
+			Emit(s, audio.PREVIEW, s.melody, (s.octave + 1) * 12 + 4, 100)
+		}
+		return
+	}
+	if id == WAVE {
+		s.wave = arg
+		s.modal = WAVE_PICKER
+		return
+	}
+	if id == CHOOSE {
+		s.song.Set(model.Param(s.melody, s.wave), arg)
+		s.modal = NO_DIALOG
+		Commit(s)
+		if !s.playing {
+			Emit(s, audio.PREVIEW, s.melody, (s.octave + 1) * 12 + 4, 98)
+		}
+		return
+	}
+	if id == PAD {
+		HitDrum(s, arg)
+		return
+	}
+	if id == OCTAVE {
+		s.octave = model.Limit(s.octave + arg, 2, 5)
+		return
+	}
+	if id == OCT_SELECT {
+		s.octave = model.Limit(arg, 2, 5)
+		return
+	}
+	if id == TEMPO {
+		s.song.Set(model.TEMPO, s.song.Get(model.TEMPO) + arg)
+		Commit(s)
+		return
+	}
+	if id == LENGTH {
+		s.modal = NO_DIALOG
+		s.song.Set(model.BARS, arg)
+		Commit(s)
+		if s.step >= s.song.Steps() - 1 {
+			Seek(s, 0)
+		}
+		return
+	}
+	if id == PAGE {
+		s.offset = arg * Visible(s)
+		s.follow = false
+		s.selected = -1
+		return
+	}
+	if id == FOLLOW {
+		s.follow = !s.follow
+		if s.follow {
+			s.offset = s.step / Visible(s) * Visible(s)
+		}
+		return
+	}
+	if id == TRANSPOSE {
+		PitchScroll(s, arg)
+		return
+	}
+	if id == CLEAR {
+		if s.tab == ARRANGE {
+			ClearBar(s.song, s.track, s.bar)
+		} else {
+			s.song.Clear(s.track)
+		}
+		s.selected = -1
+		Commit(s)
+		Toast(s, 9)
+		return
+	}
+	if id == REMOVE {
+		if s.tab == ARRANGE {
+			Action(s, CLEAR, 0)
+			return
+		}
+		if s.selected >= 0 {
+			s.song.Erase(s.track, s.row, s.selected)
+			s.selected = -1
+			Commit(s)
+		}
+		return
+	}
+	if id == COPY {
+		s.clipboard.CopyFrom(s.song)
+		s.clipTrack = s.track
+		s.clipBar = s.bar
+		Toast(s, 7)
+		return
+	}
+	if id == PASTE {
+		if !CanPaste(s) {
+			Toast(s, 10)
+			return
+		}
+		PasteBar(s.song, s.track, s.bar, s.clipboard, s.clipTrack, s.clipBar)
+		Commit(s)
+		return
+	}
+	if id == REPEAT {
+		s.repeat = arg
+		return
+	}
+	if id == RENDER && !s.exporting {
+		s.exporting = true
+		s.modal = NO_DIALOG
+		Emit(s, BOUNCE, 0, s.repeat, 0)
+	}
+}

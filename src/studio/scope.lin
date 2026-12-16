@@ -1,0 +1,141 @@
+//! 共用的 1024 点实信号分析。输入来自混音后的环形缓冲，窗函数与旋转因子只计算一次。
+@file:Unsafe
+
+import core.math
+import src.audio
+import src.model
+
+internal struct Scope {
+	real: Array[F64, 1024] = Array.Zero()
+	imag: Array[F64, 1024] = Array.Zero()
+	window: Array[F64, 1024] = Array.Zero()
+	cosine: Array[F64, 512] = Array.Zero()
+	sine: Array[F64, 512] = Array.Zero()
+	reverse: Array[I32, 1024] = Array.Zero()
+	edges: Array[I32, 49] = Array.Zero()
+	internal wave: Array[F64, 256] = Array.Zero()
+	internal bars: Array[F64, 48] = Array.Zero()
+}
+
+fun NewScope() -> ^Scope {
+	let p = box Scope{}
+	for i in 0..1024 {
+		let angle = math.TAU * i as F64 / 1024.0
+		p.window[i] = 0.5 - 0.5 * math.Cos(angle)
+		if i < 512 {
+			p.cosine[i] = math.Cos(angle)
+			p.sine[i] = -math.Sin(angle)
+		}
+		var j = 0i32
+		var v = i as I32
+		for bit in 0..10 {
+			j = j * 2 + (v & 1)
+			v = v >> 1
+		}
+		p.reverse[i] = j
+	}
+	for i in 0..49 {
+		let f = i as F64 / 48.0
+		p.edges[i] = 1 + i as I32 + (f * f * f * 286.0) as I32
+	}
+	p
+}
+
+fun Analyze(p: ^Scope, signals: *F32) {
+	let cursor = signals[76] as I32
+	let samples = signals + 80
+	var anchor = cursor
+	var strength = 0.0
+	for i in 0..1024 {
+		let a = cursor + i as I32 & 1023
+		let v = samples[a] as F64
+		let j = p.reverse[i]
+		p.real[j] = v * p.window[i]
+		p.imag[j] = 0.0
+		if i < 460 && v <= 0.0 && samples[a + 1 & 1023] > 0.0 {
+			let rise = samples[a + 1 & 1023] as F64 - v
+			if rise > strength {
+				strength = rise
+				anchor = a
+			}
+		}
+	}
+	for i in 0..256 {
+		p.wave[i] = samples[anchor + i as I32 * 2 & 1023] as F64
+	}
+	var size = 2i32
+	for size <= 1024 {
+		let half = size / 2
+		var base = 0i32
+		for base < 1024 {
+			var j = 0i32
+			for j < half {
+				let a = base + j
+				let b = a + half
+				let k = j * 1024 / size
+				let x = p.cosine[k] * p.real[b] - p.sine[k] * p.imag[b]
+				let y = p.cosine[k] * p.imag[b] + p.sine[k] * p.real[b]
+				p.real[b] = p.real[a] - x
+				p.imag[b] = p.imag[a] - y
+				p.real[a] += x
+				p.imag[a] += y
+				j += 1
+			}
+			base += size
+		}
+		size *= 2
+	}
+	for i in 0..48 {
+		var amp = 0.0
+		for b in p.edges[i] as I64..p.edges[i + 1] as I64 {
+			let v = p.real[b] * p.real[b] + p.imag[b] * p.imag[b]
+			if v > amp {
+				amp = v
+			}
+		}
+		// 对数幅度压缩。释放比起音慢，弱的高频成分仍然可见。
+		let value = math.Min(1.0, math.Ln(1.0 + math.Sqrt(amp) * 12.0) / 7.5)
+		p.bars[i] = math.Max(value, p.bars[i] * 0.85)
+	}
+}
+
+fun PreviewScope(s: ^Session) {
+	let e = audio.New(48000)
+	e.playing = true
+	audio.Render(e, 2048)
+	audio.Render(e, 1450)
+	Analyze(s.scope, e.signals)
+	audio.Dispose(e)
+}
+
+internal fun Meter(s: ^Session, rate: I32) {
+	s.rate = rate
+	s.active = true
+	Analyze(s.scope, s.meter)
+	let step = s.meter[0] as I32
+	if step >= 0 && s.playing {
+		s.step = model.Limit(step, 0, s.song.Steps() - 1)
+		s.fraction = s.meter[1] as F64
+		if s.follow && s.capture < 0 {
+			s.offset = s.step / Visible(s) * Visible(s)
+		}
+	}
+}
+
+internal fun Resize(s: ^Session, w: F64, h: F64, compact: Bool) {
+	s.width = w
+	s.height = h
+	s.compact = compact
+	let n = Visible(s)
+	s.offset = model.Limit(s.offset / n * n, 0, s.song.Steps() - n)
+}
+
+internal fun Advance(s: ^Session, seconds: F64) {
+	s.time += seconds
+	if s.ttl > 0.0 {
+		s.ttl -= seconds
+		if s.ttl <= 0.0 {
+			s.alert = 0
+		}
+	}
+}

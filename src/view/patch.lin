@@ -1,0 +1,80 @@
+@file:Unsafe
+
+import src.graphics as gfx
+import src.model
+import src.studio as st
+
+fun SoundBank(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
+	Panel(c, r)
+	let drum = s.track == 3
+	let t = s.track
+	let tint = Color(t)
+	let x = r.x + 17.0
+	let w = r.w - 34.0
+	Text(c, R(x, r.y + 3.0, 95.0, 41.0), if drum { "打击垫" } else { "音色库" }, 16, 700, INK)
+	let selected = s.song.Read(t, model.PATCH)
+	let name = if drum { "1 – 4" } else { model.TrackName(t) }
+	Text(c, R(x + 68.0, r.y + 4.0, 117.0, 41.0), name, 13, 500, tint)
+	let editing = !drum && s.tab == st.DESIGN
+	let action = if drum {
+		st.BEAT
+	} else if editing {
+		st.ROLL
+	} else {
+		st.DESIGN
+	}
+	let button = R(r.Right() - 115.0, r.y + 9.0, 101.0, 31.0)
+	let over = Touch(c, s, button, st.TAB, action)
+	Right(c, R(button.x, button.y, 78.0, button.h), if drum {
+		"编辑节奏"
+	} else if editing {
+		"钢琴卷帘"
+	} else {
+		"音色设计"
+	}, 13, 600, if over { INK } else { tint })
+	Chev(c, button.Right() - 12.0, button.Cy(), 1, tint)
+	if drum {
+		let stride = (w + 8.0) / 4.0
+		for i in 0..4 {
+			let pad = R(x + i as F64 * stride, r.y + 47.0, stride - 8.0, 83.0)
+			let active = s.meter[72 + i] > 0.04
+			let hover = st.Zone(s, pad, st.PAD, i as I32)
+			c.Fill(pad, 8.0, if active {
+				GOLD
+			} else if hover {
+				LINE
+			} else {
+				FACE
+			})
+			c.Outline(pad.Inset(0.5), 7.5, GOLD, if active { 1.0 } else { 0.36 }, 1.0)
+			Middle(c, R(pad.x, pad.y + 13.0, pad.w, 24.0), s.digits[i + 1], 18, 700, if active { WELL } else { GOLD })
+			Middle(c, R(pad.x, pad.y + 39.0, pad.w, 29.0), model.DrumName(i as I32), 14, 600, if active { WELL } else { INK })
+		}
+	} else {
+		let stride = (w + 8.0) / 3.0
+		for i in 0..6 {
+			let id = i as I32
+			let b = R(x + (i % 3) as F64 * stride, r.y + 47.0 + (i / 3) as F64 * 47.0, stride - 8.0, 40.0)
+			let enabled = id == selected
+			let hot = st.Zone(s, b, st.PRESET, id)
+			let base = if enabled {
+				model.Mix(CARD, tint, 0.14)
+			} else if hot {
+				0x333b44
+			} else {
+				0x282e36
+			}
+			c.Fill(b, 7.0, base)
+			c.Outline(b.Inset(0.5), 6.5, if enabled { tint } else { LINE }, if enabled { 0.94 } else { 0.66 }, 1.0)
+			let dx = if id == 3 || id == 4 || id == 5 { 46.0 } else { 40.0 }
+			let left = b.Cx() - dx
+			Shape(c, R(left, b.y + 12.0, 25.0, 16.0), id, if enabled { tint } else { 0x9caeb9 }, 1.45)
+			Text(c, R(left + 34.0, b.y, b.w - 40.0, b.h), model.PresetName(id), 14, 600, if enabled { tint } else { INK })
+		}
+	}
+	let stride = (w + 20.0) / 3.0
+	let y = r.Bottom() - 59.0
+	Field(c, s, R(x, y, stride - 20.0, 43.0), "明亮度", t, model.CUTOFF, tint)
+	Field(c, s, R(x + stride, y, stride - 20.0, 43.0), "回声", t, model.DELAY, tint)
+	Field(c, s, R(x + stride * 2.0, y, stride - 20.0, 43.0), "声像", t, model.PAN, tint)
+}

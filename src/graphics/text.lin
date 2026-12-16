@@ -1,0 +1,3 @@
+internal const LEFT: I64 = 0
+internal const RIGHT: I64 = 1
+internal const CENTER: I64 = 2

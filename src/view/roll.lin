@@ -1,0 +1,143 @@
+import core.math
+import src.graphics as gfx
+import src.model
+import src.studio as st
+
+fun Piano(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
+	let t = s.melody
+	let n = st.Visible(s)
+	let rows = st.Rows(s)
+	let low = s.bases[t]
+	let w = r.w / n as F64
+	let h = r.h / rows as F64
+	let tint = Color(t)
+	let hot = st.Zone(s, r, st.PIANO, 0)
+	Middle(c, R(r.x - 53.0, r.y - 26.0, 50.0, 26.0), "音高", 11, 600, DIM)
+	c.Fill(r, 0.0, 0x191f25)
+	for i in 0..rows as I64 {
+		let key = low + rows - 1 - i as I32
+		let y = r.y + i as F64 * h
+		let black = st.Black(key)
+		let active = s.held[key] > 0
+		if black {
+			c.Fill(R(r.x, y, r.w, h), 0.0, 0x13191f)
+		}
+		if hot && s.hoverRow == key - model.LOW || active {
+			c.Tint(R(r.x, y, r.w, h), 0.0, tint, 0.065)
+		}
+		let k = R(r.x - 52.0, y, 50.0, h)
+		let hover = st.Zone(s, k, st.KEY, key)
+		c.Fill(k, 0.0, if active {
+			tint
+		} else if hover {
+			DARK
+		} else if black {
+			0x22282f
+		} else {
+			0x35404a
+		})
+		let label = if active {
+			WELL
+		} else if key % 12 == 0 {
+			tint
+		} else if black {
+			DIM
+		} else {
+			SOFT
+		}
+		Middle(c, k, s.names[key], if h >= 16.0 { 11 } else { 10 }, 600, label)
+		c.Line(k.x, y + h, r.Right(), y + h, if key % 12 == 0 { DARK } else { EDGE }, if key % 12 == 0 { 0.85 } else { 0.55 }, 1.0)
+	}
+	for j in 0..n as I64 {
+		let x = r.x + j as F64 * w
+		if j / 4 % 2 == 1 {
+			c.Tint(R(x, r.y, w, r.h), 0.0, 0x829bb9, 0.035)
+		}
+		let level = if j % 16 == 0 {
+			0.95
+		} else if j % 4 == 0 {
+			0.64
+		} else {
+			0.32
+		}
+		c.Line(x, r.y, x, r.Bottom(), DARK, level, 1.0)
+	}
+	if s.playing && s.step >= s.offset && s.step < s.offset + n {
+		c.Tint(R(r.x + (s.step - s.offset) as F64 * w, r.y, w, r.h), 0.0, GOLD, 0.06)
+	}
+	if hot && s.hoverStep >= s.offset && s.hoverStep < s.offset + n {
+		let y = r.y + (low + rows - 1 - s.hoverRow - model.LOW) as F64 * h
+		let x = r.x + (s.hoverStep - s.offset) as F64 * w
+		c.Tint(R(x, y, w, h), 1.5, tint, 0.27)
+	}
+	c.Clip(r)
+	for i in 0..rows as I64 {
+		let row = low + rows - 1 - i as I32 - model.LOW
+		let y = r.y + i as F64 * h
+		for j in 0..(s.offset + n) as I64 {
+			let step = j as I32
+			let note = s.song.Note(t, row, step)
+			if note == 0 { continue }
+			let len = note & 255
+			if step + len <= s.offset { continue }
+			let selected = s.row == row && s.selected == step
+			let on = s.playing && s.step >= step && s.step < step + len
+			let x = r.x + (step - s.offset) as F64 * w
+			let b = R(x + 1.3, y + 1.1, w * len as F64 - 2.6, h - 2.2)
+			let amount = 0.55 + 0.45 * (note >> 8) as F64 / 127.0
+			let fill = if on { model.Mix(tint, 0xffffff, 0.42) } else { model.Mix(CARD, tint, amount) }
+			c.Fill(b, 2.5, fill)
+			c.Fill(R(b.x + 1.8, b.y + 1.2, 2.4, b.h - 2.4), 0.7, model.Mix(fill, INK, 0.65))
+			c.Tint(R(b.Right() - 4.0, b.y + 2.0, 1.5, b.h - 4.0), 0.6, WELL, 0.43)
+			if selected {
+				c.Outline(b.Inset(-0.4), 2.5, 0xffffff, 1.0, 1.5)
+			}
+			if b.w >= 41.0 && b.h >= 13.0 {
+				Text(c, R(b.x + 9.0, b.y, b.w - 16.0, b.h), s.names[row + model.LOW], 10, 600, 0x173c36)
+			}
+		}
+	}
+	c.Unclip()
+	c.Outline(r, 0.0, LINE, 0.78, 1.0)
+}
+
+fun Drums(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
+	let n = st.Visible(s)
+	let stride = r.w / n as F64
+	let h = r.h * 0.25
+	let gap = if s.compact { 2.1 } else { 3.6 }
+	let colors: Array[I64, 4] = [GOLD, LILAC, MINT, BLUE]
+	let hot = st.Zone(s, r, st.DRUM_GRID, 0)
+	for i in 0..4 {
+		let row = i as I32
+		let y = r.y + i as F64 * h
+		let label = R(r.x - if s.compact { 68.0 } else { 96.0 }, y + 4.0, if s.compact { 64.0 } else { 85.0 }, h - 8.0)
+		let over = st.Zone(s, label, st.PAD, row)
+		c.Tint(label, 7.0, colors[i], if over { 0.23 } else { 0.085 })
+		if s.compact {
+			Middle(c, label, model.DrumName(row), 13, 600, colors[i])
+		} else {
+			Middle(c, R(label.x + 4.0, label.y, 26.0, label.h), s.digits[i + 1], 12, 600, colors[i])
+			Text(c, R(label.x + 34.0, label.y, 48.0, label.h), model.DrumName(row), 14, 600, INK)
+		}
+		for j in 0..n as I64 {
+			let step = s.offset + j as I32
+			let v = s.song.Note(3, row, step) >> 8
+			let isOn = s.playing && step == s.step
+			let x = r.x + j as F64 * stride
+			let cell = R(x + gap / 2.0, y + 4.0, stride - gap, h - 8.0)
+			let bg = if j / 4 % 2 == 0 { 0x2b333d } else { 0x242b33 }
+			let fill = if v > 0 { model.Mix(bg, colors[i], 0.47 + v as F64 / 241.0) } else { bg }
+			c.Fill(cell, 4.5, if isOn { model.Mix(fill, INK, 0.23) } else { fill })
+			if isOn || hot && s.hoverStep == step && s.hoverRow == row || s.selected == step && s.row == row {
+				c.Outline(cell.Inset(0.5), 4.0, INK, 0.87, 1.25)
+			}
+			if v > 0 {
+				let mark = math.Max(2.0, (cell.w - 6.0) * v as F64 / 127.0)
+				c.Tint(R(cell.Cx() - mark * 0.5, cell.Bottom() - 8.0, mark, 3.0), 1.4, WELL, 0.55)
+			} else {
+				c.Dot(cell.Cx(), cell.Cy(), 1.5, DIM, 0.38)
+			}
+		}
+	}
+}
