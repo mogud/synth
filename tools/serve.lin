@@ -1,0 +1,126 @@
+//! 只在回环地址提供 web/ 内的静态资源。
+import std.fs
+import std.http
+import std.net
+import std.os
+import std.strings
+
+fun Mime(file: String) -> String {
+	if file.EndsWith(".mjs") { return "application/javascript; charset=utf-8" }
+	if file.EndsWith(".json") { return "application/json; charset=utf-8" }
+	if file.EndsWith(".wasm") { return "application/wasm" }
+	if file.EndsWith(".png") { return "image/png" }
+	if file.EndsWith(".webp") { return "image/webp" }
+	if file.EndsWith(".svg") { return "image/svg+xml" }
+	if file.EndsWith(".css") { return "text/css; charset=utf-8" }
+	"text/html; charset=utf-8"
+}
+
+fun Page(req: http.Request) -> http.Response {
+	if req.method != "GET" && req.method != "HEAD" {
+		let response = http.Response.New(405, "Method Not Allowed", "")
+		response.headers.Set("Allow", "GET, HEAD")
+		return response
+	}
+	var file = req.path
+	for i in 0..file.Len() {
+		let c = file.ByteAt(i)
+		if c == b'?' {
+			file = file.Slice(0, i)
+			break
+		}
+		if c >= b'a' && c <= b'z' || c >= b'0' && c <= b'9' || c == b'-' || c == b'/' || c == b'.' {
+			continue
+		}
+		return http.Response.NotFound("Invalid path")
+	}
+	if !file.StartsWith("/") || file.Contains("..") || file.Contains("//") {
+		return http.Response.NotFound("Invalid path")
+	}
+	if file == "/" {
+		file = "/index.html"
+	}
+	let path = "web" + file
+	if !fs.Exists(path) || fs.IsDirectory(path) {
+		return http.Response.NotFound("File not found")
+	}
+	let response = http.Response.Ok(fs.ReadText(path))
+	response.headers.Set("Content-Type", Mime(file))
+	response.headers.Set("Cache-Control", "no-store")
+	response
+}
+
+// Lin 0.10.0 的 Response.Format 会自动追加正文长度。先生成完整 GET 响应，
+// 再对 HEAD 只发送首部，避免手工设置 Content-Length 导致重复。见 docs/lin-issues.md。
+fun Reply(stream: net.TcpStream) {
+	var conn = stream
+	defer {
+		conn.Close()
+	}
+	conn.SetReadTimeoutMs(4000)
+	conn.SetWriteTimeoutMs(10000)
+	var raw = ""
+	for !raw.Contains("\r\n\r\n") {
+		if raw.Len() >= 16384 { return }
+		match conn.Recv(4096) {
+			.Ok(part) => {
+				if part.Len() == 0 { return }
+				raw += part
+			}
+			.Err(_) => {
+				return
+			}
+		}
+	}
+	if let .Ok(req) = http.ParseRequest(raw) {
+		let response = Page(req)
+		let wire = response.Format()
+		let end = if req.method == "HEAD" { wire.IndexOf("\r\n\r\n") + 4 } else { wire.Len() }
+		var sent = 0
+		for sent < end {
+			match conn.Send(wire.Slice(sent, end)) {
+				.Ok(count) => {
+					if count == 0 { return }
+					sent += count
+				}
+				.Err(_) => {
+					return
+				}
+			}
+		}
+	}
+}
+
+fun Serve(port: I64) -> Unit ! String {
+	var listener = try net.TcpListener.Listen("127.0.0.1", port)
+	defer {
+		listener.Close()
+	}
+	Println("Lin Synth  http://127.0.0.1:" + I64ToString(port))
+	for {
+		let conn = try listener.Accept()
+		_ = spawn { Reply(conn) }
+	}
+	.Ok(.())
+}
+
+pub fun Main() -> I64 {
+	var port = 4176
+	let args = os.Args()
+	if args.Len() > 1 {
+		if let .Some(n) = I64.Parse(args[1]) {
+			port = n
+		}
+	}
+	if port < 1 || port > 65535 {
+		Println("Invalid port")
+		return 1
+	}
+	match Serve(port) {
+		.Ok(_) => 0
+		.Err(e) => {
+			Println(e)
+			1
+		}
+	}
+}

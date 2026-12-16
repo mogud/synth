@@ -1,0 +1,68 @@
+@file:When(BuildTarget.IS_TEST)
+@file:Unsafe
+
+import std.testing
+
+@Test
+fun TestProjects(t: ^testing.Test) {
+	let s = New()
+	defer s.Dispose()
+	let other = New()
+	defer other.Dispose()
+	for i in 0..4 {
+		Load(s, i as I32)
+		t.Assert(s.Valid())
+		other.CopyFrom(s)
+		t.Assert(other.Valid())
+		other.Set(TEMPO, 91)
+		t.Assert(!other.Valid())
+		other.Seal()
+		t.Assert(other.Valid())
+		other.data[BARS] = 0
+		other.Seal()
+		t.Assert(!other.Valid())
+	}
+	Load(s, 0)
+	t.Equal(s.Note(0, 33, 0), 111 * 256 + 3)
+	t.Equal(s.Note(0, 43, 22), 100 * 256 + 2)
+}
+
+@Test
+fun TestNotes(t: ^testing.Test) {
+	let s = New()
+	defer s.Dispose()
+	Load(s, 3)
+	s.Put(1, 21, 3, 9, 87)
+	s.Put(1, 21, 7, 8, 41)
+	t.Equal(s.Start(1, 21, 6), 3)
+	t.Equal(s.Start(1, 21, 8), 7)
+	t.Equal(s.Note(1, 21, 3) & 255, 4)
+	s.Put(1, 21, 2, 14, 103)
+	t.Equal(s.Start(1, 21, 7), 2)
+	t.Equal(s.Start(1, 21, 16), -1)
+	s.Put(1, 12, 63, 8, 128)
+	t.Equal(s.Note(1, 12, 63), 127 * 256 + 1)
+	s.Put(3, 2, 40, 12, 0)
+	t.Equal(s.Note(3, 2, 40), 257)
+	s.Seal()
+	t.Assert(s.Valid())
+	s.data[Cell(1, 21, 5)] = 261
+	s.Seal()
+	t.Assert(!s.Valid())
+}
+
+@Test
+fun TestMix(t: ^testing.Test) {
+	let s = New()
+	defer s.Dispose()
+	Load(s, 0)
+	s.Set(Param(1, SOLO), 1)
+	t.Assert(s.Audible(1))
+	t.Assert(!s.Audible(2))
+	s.Set(Param(1, MUTE), 1)
+	t.Assert(!s.Audible(1))
+	Preset(s, 1, 3)
+	t.Equal(s.Read(1, LEVEL), 27)
+	t.Equal(s.Read(1, OSC_A), 3)
+	t.Assert(!s.Audible(1))
+}

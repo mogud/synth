@@ -1,0 +1,252 @@
+//! .synth v1 使用定长小端 32 位字。相同布局也用于撤销快照和音频线程的只读副本。
+@file:Unsafe
+
+import std.alloc
+
+internal const STEPS: I32 = 64
+internal const LOW: I32 = 36
+internal const HIGH: I32 = 95
+internal const DRUMS: I32 = 3
+internal const TRACKS: I32 = 4
+internal const TEMPO: I32 = 4
+internal const MASTER: I32 = 5
+internal const BARS: I32 = 6
+internal const SONG: I32 = 7
+internal const LEVEL: I32 = 0
+internal const PAN: I32 = 1
+internal const MUTE: I32 = 2
+internal const SOLO: I32 = 3
+internal const PATCH: I32 = 4
+internal const OSC_A: I32 = 5
+internal const OSC_B: I32 = 6
+internal const MIX: I32 = 7
+internal const DETUNE: I32 = 8
+internal const ATTACK: I32 = 9
+internal const DECAY: I32 = 10
+internal const SUSTAIN: I32 = 11
+internal const RELEASE: I32 = 12
+internal const CUTOFF: I32 = 13
+internal const RESONANCE: I32 = 14
+internal const DELAY: I32 = 15
+const GRID: I32 = 8 + TRACKS * 16
+internal const WORDS: I32 = GRID + (3 * 60 + 4) * STEPS
+internal const BYTES: I32 = WORDS * 4
+const MAGIC: I32 = 0x4e59534c
+
+internal struct Song {
+	internal data: *I32
+}
+
+// 头部 0..3 为标识、版本、字数、校验和，4..7 是全局参数。
+
+// 每轨 16 字，前三轨有 60 个音高，最后一轨有 4 个鼓垫。
+
+internal fun New() -> Song {
+	Song{ data: alloc.Alloc[I32](WORDS as I64) }
+}
+
+internal fun Limit(n: I32, lo: I32, hi: I32) -> I32 {
+	if n < lo {
+		lo
+	} else if n > hi {
+		hi
+	} else {
+		n
+	}
+}
+
+internal fun Param(track: I32, field: I32) -> I32 {
+	8 + track * 16 + field
+}
+
+internal fun Minimum(id: I32) -> I32 {
+	if id == TEMPO { return 60 }
+	if id == BARS { return 1 }
+	if id < 8 { return 0 }
+	match (id - 8) % 16 {
+		1 => -100
+		8 => -50
+		9 => 1
+		10 => 10
+		12 => 10
+		_ => 0
+	}
+}
+
+internal fun Maximum(id: I32) -> I32 {
+	if id == TEMPO { return 180 }
+	if id == BARS { return 4 }
+	if id == SONG { return 3 }
+	if id < 8 { return 100 }
+	match (id - 8) % 16 {
+		2 => 1
+		3 => 1
+		4 => 5
+		5 => 7
+		6 => 7
+		8 => 50
+		9 => 1000
+		10 => 2000
+		12 => 2400
+		_ => 100
+	}
+}
+
+@NoGC
+internal fun Rows(track: I32) -> I32 {
+	if track == DRUMS {
+		4
+	} else {
+		60
+	}
+}
+
+@NoGC
+fun Cell(track: I32, row: I32, step: I32) -> I32 {
+	GRID + (track * 60 + row) * STEPS + step
+}
+
+@NoGC
+internal fun InGrid(track: I32, row: I32, step: I32) -> Bool {
+	track >= 0 && track < TRACKS && row >= 0 && row < Rows(track) && step >= 0 && step < STEPS
+}
+
+def Song {
+	internal fun Dispose(self) {
+		alloc.Free(self.data)
+	}
+
+	internal fun CopyFrom(self, source: Song) {
+		for i in 0..WORDS as I64 {
+			self.data[i] = source.data[i]
+		}
+	}
+
+	internal fun Get(self, id: I32) -> I32 {
+		if id >= 4 && id < GRID {
+			self.data[id]
+		} else {
+			0
+		}
+	}
+
+	internal fun Read(self, track: I32, field: I32) -> I32 {
+		self.data[Param(track, field)]
+	}
+
+	internal fun Set(self, id: I32, value: I32) {
+		if id >= 4 && id < GRID {
+			self.data[id] = Limit(value, Minimum(id), Maximum(id))
+		}
+	}
+
+	@NoGC
+	internal fun Steps(self) -> I32 {
+		self.data[BARS] * 16
+	}
+
+	internal fun Audible(self, track: I32) -> Bool {
+		if self.Read(track, MUTE) != 0 { return false }
+		if self.Read(track, SOLO) != 0 { return true }
+		for i in 0..4 {
+			if self.Read(i as I32, SOLO) != 0 { return false }
+		}
+		true
+	}
+
+	// 低字节为时值（十六分音符数），高字节为力度。延音格保持为零。
+
+	@NoGC
+	internal fun Note(self, track: I32, row: I32, step: I32) -> I32 {
+		if !InGrid(track, row, step) { return 0 }
+		self.data[Cell(track, row, step)]
+	}
+
+	internal fun Start(self, track: I32, row: I32, step: I32) -> I32 {
+		if !InGrid(track, row, step) { return -1 }
+		var at = step
+		for at >= 0 {
+			let n = self.Note(track, row, at)
+			if n > 0 { return if at + (n & 255) > step { at } else { -1 } }
+			at -= 1
+		}
+		-1
+	}
+
+	internal fun Erase(self, track: I32, row: I32, step: I32) {
+		if InGrid(track, row, step) {
+			self.data[Cell(track, row, step)] = 0
+		}
+	}
+
+	internal fun Put(self, track: I32, row: I32, step: I32, length: I32, velocity: I32) {
+		if !InGrid(track, row, step) { return }
+		let len = if track == DRUMS { 1 } else { Limit(length, 1, STEPS - step) }
+		let prev = self.Start(track, row, step)
+		if prev >= 0 && prev < step {
+			let id = Cell(track, row, prev)
+			self.data[id] = self.data[id] & 0xff00 | step - prev
+		}
+		var i = step + 1
+		for i < step + len {
+			self.Erase(track, row, i)
+			i += 1
+		}
+		self.data[Cell(track, row, step)] = Limit(velocity, 1, 127) * 256 + len
+	}
+
+	internal fun Clear(self, track: I32) {
+		if track < 0 || track >= TRACKS { return }
+		let base = Cell(track, 0, 0)
+		for i in 0..(Rows(track) * STEPS) as I64 {
+			self.data[base as I64 + i] = 0
+		}
+	}
+
+	fun Checksum(self) -> I32 {
+		// Adler-32 按字节计算，不依赖宿主整数溢出行为。
+		let bytes = self.data as *U8
+		var a = 1i32
+		var b = 0i32
+		for i in 16..BYTES as I64 {
+			a = (a + bytes[i] as I32) % 65521
+			b = (b + a) % 65521
+		}
+		b << 16 | a
+	}
+
+	internal fun Seal(self) {
+		self.data[0] = MAGIC
+		self.data[1] = 1
+		self.data[2] = WORDS
+		self.data[3] = self.Checksum()
+	}
+
+	internal fun Valid(self) -> Bool {
+		if self.data[0] != MAGIC || self.data[1] != 1 || self.data[2] != WORDS || self.data[3] != self.Checksum() {
+			return false
+		}
+		var id = 4i32
+		for id < GRID {
+			if self.data[id] < Minimum(id) || self.data[id] > Maximum(id) { return false }
+			id += 1
+		}
+		for t in 0..4 {
+			let track = t as I32
+			for row in 0..Rows(track) as I64 {
+				var end = 0i32
+				for i in 0..64 {
+					let step = i as I32
+					let n = self.Note(track, row as I32, step)
+					if n == 0 { continue }
+					let len = n & 255
+					if step < end || n < 256 || n >= 32768 || len == 0 || step + len > STEPS || track == DRUMS && len != 1 {
+						return false
+					}
+					end = step + len
+				}
+			}
+		}
+		true
+	}
+}

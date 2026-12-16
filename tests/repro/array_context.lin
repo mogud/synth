@@ -1,0 +1,12 @@
+//! 文件独立编译。Lin 0.10.0 无法向 match 中的数组字面量下推期望类型。
+fun Select(id: I32) -> I32 {
+	let values: Array[I32, 2] = match id {
+		0 => [1, 2]
+		_ => [3, 4]
+	}
+	values[0]
+}
+
+pub fun Main() -> I64 {
+	(Select(0) - 1) as I64
+}

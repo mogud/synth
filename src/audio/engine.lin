@@ -1,0 +1,232 @@
+//! 一个引擎独占一个采样时钟、32 个声部、4 条通道和立体声延迟线。
+//! UI 只传完整工程快照与演奏命令。设备回调与离线导出调用同一个 Render。
+@file:Unsafe
+
+import core.math
+import std.alloc
+import src.model
+
+internal const BLOCK: I32 = 2048
+internal const VOICES: I32 = 32
+internal const SCOPE: I32 = 1024
+internal const SIGNALS: I32 = 80 + SCOPE
+
+struct Channel {
+	a: I32
+	b: I32
+	ratio: F64
+	mix: F64
+	attack: F64
+	decay: F64
+	sustain: F64
+	release: F64
+	gain: F64
+	aim: F64
+	pan: F64
+	echo: F64
+	g: F64
+	target: F64
+	k: F64
+	band: F64
+	low: F64
+	peak: F64
+}
+
+internal struct Engine {
+	internal song: model.Song
+	internal rate: I32
+	internal output: *F32
+	internal signals: *F32
+	internal playing: Bool
+	internal step: I32
+	internal remaining: I32
+	internal loops: I32
+	voices: *Voice
+	channels: *Channel
+	pitch: *F64
+	scratch: *F64
+	left: *F32
+	right: *F32
+	ia: I32
+	ib: I32
+	da: I32
+	db: I32
+	clock: I32
+	tempo: I32
+	master: F64
+	volume: F64
+	peakL: F64
+	peakR: F64
+	cursor: I32
+}
+
+internal fun Supported(rate: I32) -> Bool {
+	rate >= 22050 && rate <= 192000
+}
+
+internal fun New(rate: I32) -> *Engine {
+	if !Supported(rate) {
+		panic "Unsupported sample rate"
+	}
+	let e = alloc.Alloc[Engine](1)
+	e.rate = rate
+	e.clock = rate * 15
+	e.song = model.New()
+	e.voices = alloc.Alloc[Voice](VOICES as I64)
+	e.channels = alloc.Alloc[Channel](4)
+	e.pitch = alloc.Alloc[F64](128)
+	e.output = alloc.Alloc[F32](2 * BLOCK as I64)
+	e.signals = alloc.Alloc[F32](SIGNALS as I64)
+	e.scratch = alloc.Alloc[F64](6 * BLOCK as I64)
+	e.left = alloc.Alloc[F32](rate as I64)
+	e.right = alloc.Alloc[F32](rate as I64)
+	for i in 0..128 {
+		e.pitch[i] = 440.0 * math.Pow(2.0, (i - 69) as F64 / 12.0) / rate as F64
+	}
+	model.Load(e.song, 0)
+	Configure(e)
+	e.step = -1
+	e.signals[0] = -1.0
+	e.volume = e.master
+	for i in 0..4 {
+		e.channels[i].gain = e.channels[i].aim
+		e.channels[i].g = e.channels[i].target
+	}
+	e
+}
+
+internal fun Dispose(e: *Engine) {
+	e.song.Dispose()
+	alloc.Free(e.voices)
+	alloc.Free(e.channels)
+	alloc.Free(e.pitch)
+	alloc.Free(e.output)
+	alloc.Free(e.signals)
+	alloc.Free(e.scratch)
+	alloc.Free(e.left)
+	alloc.Free(e.right)
+	alloc.Free(e)
+}
+
+internal fun Configure(e: *Engine) {
+	let s = e.song
+	let rate = e.rate as F64
+	e.tempo = s.Get(model.TEMPO)
+	e.master = s.Get(model.MASTER) as F64 * 0.020
+	e.da = e.rate * 45 / e.tempo
+	e.db = e.rate * 30 / e.tempo
+	if e.step >= s.Steps() {
+		e.step = -1
+		e.remaining = 0
+	}
+	for i in 0..4 {
+		let t = i as I32
+		let c = e.channels + i
+		c.a = s.Read(t, model.OSC_A)
+		c.b = s.Read(t, model.OSC_B)
+		c.ratio = math.Pow(2.0, s.Read(t, model.DETUNE) as F64 / 1200.0)
+		c.mix = s.Read(t, model.MIX) as F64 * 0.01
+		c.attack = 1000.0 / (rate * s.Read(t, model.ATTACK) as F64)
+		c.decay = math.Exp(-3900.0 / (rate * s.Read(t, model.DECAY) as F64))
+		c.sustain = s.Read(t, model.SUSTAIN) as F64 * 0.01
+		c.release = math.Exp(-4600.0 / (rate * s.Read(t, model.RELEASE) as F64))
+		c.aim = if s.Audible(t) { s.Read(t, model.LEVEL) as F64 * 0.01 } else { 0.0 }
+		c.pan = s.Read(t, model.PAN) as F64 * 0.01
+		c.echo = s.Read(t, model.DELAY) as F64 * 0.01
+		let f = s.Read(t, model.CUTOFF) as F64 * 0.01
+		let hz = 90.0 + 14910.0 * f * f
+		c.target = math.Tan(math.Min(0.43, hz / rate) * 3.14159265359)
+		c.k = 2.0 - 1.79 * s.Read(t, model.RESONANCE) as F64 * 0.01
+	}
+	for j in 0..VOICES as I64 {
+		let v = e.voices + j
+		if v.gain <= 0.0 || v.track == 3 { continue }
+		let c = e.channels + v.track
+		Tune(&v.a, c.a, e.pitch[v.key])
+		Tune(&v.b, c.b, e.pitch[v.key] * c.ratio)
+	}
+}
+
+internal fun Apply(e: *Engine, s: model.Song) {
+	e.song.CopyFrom(s)
+	Configure(e)
+}
+
+// 重置只发生在显式停止、切歌或重绕时。暂停保留步进时钟。
+internal fun Reset(e: *Engine) {
+	e.playing = false
+	e.step = -1
+	e.remaining = 0
+	e.loops = 0
+	e.ia = 0
+	e.ib = 0
+	e.cursor = 0
+	e.peakL = 0.0
+	e.peakR = 0.0
+	e.volume = e.master
+	for i in 0..VOICES as I64 {
+		e.voices[i].gain = 0.0
+	}
+	for i in 0..4 {
+		let c = e.channels + i
+		c.gain = c.aim
+		c.g = c.target
+		c.band = 0.0
+		c.low = 0.0
+		c.peak = 0.0
+	}
+	for i in 0..e.rate as I64 {
+		e.left[i] = 0.0
+		e.right[i] = 0.0
+	}
+	for i in 0..SIGNALS as I64 {
+		e.signals[i] = 0.0
+	}
+	e.signals[0] = -1.0
+}
+
+internal const STOP: I32 = 1
+internal const PLAY: I32 = 2
+internal const PAUSE: I32 = 3
+internal const SEEK: I32 = 4
+internal const NOTE: I32 = 5
+internal const OFF: I32 = 6
+internal const PANIC: I32 = 7
+internal const PREVIEW: I32 = 8
+
+internal fun Command(e: *Engine, command: I32, track: I32, key: I32, velocity: I32) {
+	match command {
+		1 => Reset(e)
+		2 => {
+			e.playing = true
+		}
+		3 => {
+			e.playing = false
+			ReleaseAll(e, false)
+		}
+		4 => {
+			let resume = e.playing
+			Reset(e)
+			e.step = model.Limit(key, 0, e.song.Steps() - 1) - 1
+			e.playing = resume
+		}
+		5 => {
+			if ValidKey(track, key) {
+				ReleaseKey(e, key)
+				Strike(e, track, key, model.Limit(velocity, 1, 127), e.rate * 60, true)
+			}
+		}
+		6 => ReleaseKey(e, key)
+		7 => ReleaseAll(e, true)
+		8 => {
+			if ValidKey(track, key) {
+				Strike(e, track, key, model.Limit(velocity, 1, 127), e.rate / 5, false)
+			}
+		}
+		_ => {}
+	}
+}
+
+fun ValidKey(track: I32, key: I32) -> Bool {
+	track >= 0 && track < 3 && key >= 24 && key <= 96 || track == 3 && key >= 0 && key < 4
+}

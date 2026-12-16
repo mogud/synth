@@ -1,0 +1,171 @@
+//! 采样级音序与混音。每个十六分音符消耗 rate * 15 个单位，每帧推进 bpm 个单位。
+//! 余数跨音符保留，播放时间与设备请求的块长无关。
+@file:Unsafe
+
+import src.model
+
+@NoGC
+fun Tick(e: *Engine) {
+	e.step += 1
+	if e.step >= e.song.Steps() {
+		e.step = 0
+		e.loops += 1
+	}
+	e.remaining += e.clock
+	let s = e.song
+	for t in 0..4 {
+		let track = t as I32
+		for row in 0..model.Rows(track) as I64 {
+			let note = s.Note(track, row as I32, e.step)
+			if note == 0 { continue }
+			let key = if track == 3 { row as I32 } else { row as I32 + model.LOW }
+			let span = (note & 255) * e.clock / e.tempo
+			Strike(e, track, key, note >> 8, span * 9 / 10, false)
+		}
+	}
+}
+
+@NoGC
+fun Limit(x: F64) -> F64 {
+	if x <= -3.0 { return -1.0 }
+	if x >= 3.0 { return 1.0 }
+	let square = x * x
+	x * (27.0 + square) / (27.0 + 9.0 * square)
+}
+
+@NoGC
+fun Mix(e: *Engine, offset: I32, count: I32) {
+	let outL = e.output + offset
+	let outR = outL + BLOCK
+	let sendL = e.scratch + BLOCK * 4
+	let sendR = sendL + BLOCK
+	var i = 0i32
+	for i < count {
+		outL[i] = 0.0
+		outR[i] = 0.0
+		sendL[i] = 0.0
+		sendR[i] = 0.0
+		i += 1
+	}
+	for t in 0..4 {
+		let c = e.channels + t
+		let input = e.scratch + t * BLOCK as I64
+		let left = if c.pan > 0.0 { 1.0 - c.pan } else { 1.0 }
+		let right = if c.pan < 0.0 { 1.0 + c.pan } else { 1.0 }
+		i = 0
+		for i < count {
+			// 拓扑保持的二阶状态变量低通。平滑音量与截止频率，避免拖动时的阶跃。
+			c.g += (c.target - c.g) * 0.002
+			c.gain += (c.aim - c.gain) * 0.004
+			let g = c.g
+			let band = (c.band + g * (input[i] - c.low)) / (1.0 + g * (g + c.k))
+			let low = c.low + g * band
+			c.band = 2.0 * band - c.band
+			c.low = 2.0 * low - c.low
+			let y = low * c.gain
+			input[i] = 0.0
+			outL[i] += (y * left) as F32
+			outR[i] += (y * right) as F32
+			sendL[i] += y * left * c.echo
+			sendR[i] += y * right * c.echo
+			c.peak *= 0.99983
+			if Mag(y) > c.peak {
+				c.peak = Mag(y)
+			}
+			i += 1
+		}
+	}
+	i = 0
+	for i < count {
+		e.volume += (e.master - e.volume) * 0.002
+		let a = e.left[e.ia] as F64
+		let b = e.right[e.ib] as F64
+		e.left[e.ia] = (sendR[i] + b * 0.34) as F32
+		e.right[e.ib] = (sendL[i] + a * 0.34) as F32
+		e.ia += 1
+		e.ib += 1
+		if e.ia >= e.da {
+			e.ia = 0
+		}
+		if e.ib >= e.db {
+			e.ib = 0
+		}
+		let x = Limit((outL[i] as F64 + a * 0.73) * e.volume)
+		let y = Limit((outR[i] as F64 + b * 0.73) * e.volume)
+		outL[i] = x as F32
+		outR[i] = y as F32
+		e.peakL *= 0.99983
+		e.peakR *= 0.99983
+		if Mag(x) > e.peakL {
+			e.peakL = Mag(x)
+		}
+		if Mag(y) > e.peakR {
+			e.peakR = Mag(y)
+		}
+		e.signals[80 + e.cursor] = ((x + y) * 0.5) as F32
+		e.cursor = e.cursor + 1 & 1023
+		i += 1
+	}
+}
+
+@NoGC
+fun Meter(e: *Engine) {
+	let info = e.signals
+	info[0] = e.step as F32
+	info[1] = if e.remaining > 0 { (1.0 - e.remaining as F64 / e.clock as F64) as F32 } else { 0.0 }
+	info[2] = e.peakL as F32
+	info[3] = e.peakR as F32
+	for i in 0..4 {
+		info[4 + i] = e.channels[i].peak as F32
+	}
+	for i in 8..76 {
+		info[i] = 0.0
+	}
+	info[76] = e.cursor as F32
+	info[77] = e.loops as F32
+	for j in 0..VOICES as I64 {
+		let v = e.voices + j
+		if v.gain == 0.0 || v.gate <= 0 || e.channels[v.track].aim == 0.0 { continue }
+		if v.track == 3 {
+			info[72 + v.key] = v.env as F32
+		} else {
+			info[8 + v.track] = v.key as F32
+			if v.key >= model.LOW && v.key <= model.HIGH {
+				info[12 + v.key - model.LOW] = v.track as F32 + 1.0
+			}
+		}
+	}
+}
+
+@NoGC
+internal fun Render(e: *Engine, frames: I32) {
+	if frames < 1 || frames > BLOCK { return }
+	var offset = 0i32
+	for offset < frames {
+		var count = frames - offset
+		if e.playing {
+			if e.remaining <= 0 {
+				Tick(e)
+			}
+			let until = (e.remaining + e.tempo - 1) / e.tempo
+			if until < count {
+				count = until
+			}
+			e.remaining -= count * e.tempo
+		}
+		Voices(e, count)
+		Mix(e, offset, count)
+		offset += count
+	}
+	Meter(e)
+}
+
+@NoGC
+internal fun PCM(e: *Engine, dst: *I16, count: I32) {
+	var i = 0i32
+	for i < count {
+		dst[2 * i] = (e.output[i] * 32767.0) as I16
+		dst[2 * i + 1] = (e.output[BLOCK + i] * 32767.0) as I16
+		i += 1
+	}
+}

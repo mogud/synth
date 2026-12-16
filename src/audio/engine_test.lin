@@ -1,0 +1,109 @@
+@file:When(BuildTarget.IS_TEST)
+@file:Unsafe
+
+import std.testing
+import src.model
+
+@Test
+fun TestBlockBoundaries(t: ^testing.Test) {
+	let a = New(44100)
+	defer Dispose(a)
+	let b = New(44100)
+	defer Dispose(b)
+	a.playing = true
+	b.playing = true
+	for k in 0..24 {
+		Render(a, 1024)
+		for block in 0..8 {
+			Render(b, 128)
+			for i in 0..128 {
+				let j = block * 128 + i
+				if a.output[j] != b.output[i] || a.output[2048 + j] != b.output[2048 + i] {
+					t.Fail("different output for different block sizes")
+					return
+				}
+			}
+		}
+	}
+	t.Equal(a.step, b.step)
+	t.Equal(a.remaining, b.remaining)
+	t.Assert(a.signals[2] > 0.0)
+}
+
+@Test
+fun TestKeyboardAndMute(t: ^testing.Test) {
+	let e = New(48000)
+	defer Dispose(e)
+	Render(e, 256)
+	t.Assert(e.signals[2] == 0.0)
+	Command(e, NOTE, 0, 69, 100)
+	Command(e, OFF, 0, 69, 0)
+	Render(e, 512)
+	t.Assert(e.signals[2] > 0.04)
+	for i in 0..40 {
+		Render(e, 2048)
+	}
+	t.Assert(e.signals[2] < 0.003)
+	for i in 0..4 {
+		e.song.Set(model.Param(i as I32, model.MUTE), 1)
+	}
+	Configure(e)
+	Reset(e)
+	e.playing = true
+	Render(e, 2048)
+	t.Assert(e.signals[2] == 0.0 && e.signals[3] == 0.0)
+}
+
+@Test
+fun TestLoopAndPause(t: ^testing.Test) {
+	let e = New(22050)
+	defer Dispose(e)
+	e.song.Set(model.BARS, 1)
+	e.song.Set(model.TEMPO, 137)
+	Configure(e)
+	Command(e, PLAY, 0, 0, 0)
+	let span = FrameCount(e, 1)
+	var n = 0i32
+	for n < span {
+		let count = model.Limit(span - n, 1, 384)
+		Render(e, count)
+		n += count
+	}
+	t.Equal(e.step, 15)
+	Render(e, 1)
+	t.Equal(e.step, 0)
+	t.Equal(e.loops, 1)
+	Command(e, PAUSE, 0, 0, 0)
+	let remain = e.remaining
+	Render(e, 1024)
+	t.Equal(e.remaining, remain)
+	Command(e, SEEK, 0, 8, 0)
+	Command(e, PLAY, 0, 0, 0)
+	Render(e, 1)
+	t.Equal(e.step, 8)
+	Command(e, STOP, 0, 0, 0)
+	Render(e, 128)
+	t.Equal(e.step, -1)
+	t.Assert(e.signals[2] == 0.0)
+}
+
+@Test
+fun TestVoiceBudget(t: ^testing.Test) {
+	let e = New(48000)
+	defer Dispose(e)
+	for i in 0..48 {
+		Command(e, NOTE, 0, i as I32 + 36, 110)
+	}
+	Render(e, 512)
+	var count = 0
+	for i in 0..VOICES as I64 {
+		if e.voices[i].gain > 0.0 {
+			count += 1
+		}
+	}
+	t.Equal(count, 32)
+	Command(e, PANIC, 0, 0, 0)
+	for i in 0..VOICES as I64 {
+		t.Equal(e.voices[i].gate, 0)
+	}
+}

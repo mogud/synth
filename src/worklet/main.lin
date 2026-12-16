@@ -1,0 +1,81 @@
+//! 纯音频 WASM 入口。每个 AudioWorklet 或离线 Worker 独占一个实例。
+@file:Unsafe
+
+import src.audio
+import src.model
+
+unsafe var unit: ?*audio.Engine = .None
+
+@Export("Init")
+pub fun Init(rate: I32) -> I32 {
+	if !audio.Supported(rate) || unit != .None { return 0 }
+	let e = audio.New(rate)
+	unit = .Some(e)
+	e.song.data as I32
+}
+
+@Export("Info")
+pub fun Info(id: I32) -> I32 {
+	if let .Some(e) = unit {
+		return match id {
+			0 => model.WORDS
+			1 => e.output as I32
+			2 => audio.BLOCK
+			3 => e.signals as I32
+			4 => audio.SIGNALS
+			_ => 0
+		}
+	}
+	0
+}
+
+@Export("Demo")
+pub fun Demo(index: I32) {
+	if let .Some(e) = unit {
+		model.Load(e.song, index)
+		audio.Configure(e)
+		audio.Reset(e)
+	}
+}
+
+@Export("Configure")
+pub fun Configure() {
+	if let .Some(e) = unit {
+		audio.Configure(e)
+	}
+}
+
+@Export("Command")
+pub fun Command(op: I32, track: I32, key: I32, velocity: I32) {
+	if let .Some(e) = unit {
+		audio.Command(e, op, track, key, velocity)
+	}
+}
+
+@Export("Render")
+pub fun Render(count: I32) {
+	if let .Some(e) = unit {
+		audio.Render(e, count)
+	}
+}
+
+@Export("WaveBytes")
+pub fun WaveBytes(repeats: I32) -> I32 {
+	if let .Some(e) = unit {
+		return audio.WaveBytes(e, repeats)
+	}
+	0
+}
+
+@Export("Bounce")
+pub fun Bounce(repeats: I32) -> I32 {
+	if repeats < 1 || repeats > 4 { return 0 }
+	if let .Some(e) = unit {
+		return audio.Bounce(e, repeats) as I32
+	}
+	0
+}
+
+pub fun Main() -> I64 {
+	0
+}

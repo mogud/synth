@@ -1,0 +1,129 @@
+//! 相位归一化至 [0,1)，锯齿和脉冲在跳变处做局部多项式带限修正。
+@file:Unsafe
+
+struct Osc {
+	kind: I32
+	p: F64
+	q: F64
+	u: F64
+	dp: F64
+	dq: F64
+	du: F64
+}
+
+@NoGC
+fun Cycle(p: F64) -> F64 {
+	if p >= 1.0 {
+		p - 1.0
+	} else if p < 0.0 {
+		p + 1.0
+	} else {
+		p
+	}
+}
+
+@NoGC
+fun Mag(v: F64) -> F64 {
+	if v < 0.0 {
+		-v
+	} else {
+		v
+	}
+}
+
+@NoGC
+fun Sine(phase: F64) -> F64 {
+	let x = if phase < 0.5 { phase * 2.0 } else { phase * 2.0 - 2.0 }
+	let y = 4.0 * x * (1.0 - Mag(x))
+	y * (0.775 + 0.225 * Mag(y))
+}
+
+@NoGC
+fun Edge(phase: F64, step: F64) -> F64 {
+	if phase < step {
+		let r = phase / step - 1.0
+		return -r * r
+	}
+	if phase > 1.0 - step {
+		let r = (phase - 1.0) / step + 1.0
+		return r * r
+	}
+	0.0
+}
+
+@NoGC
+fun Saw(p: F64, step: F64) -> F64 {
+	p * 2.0 - 1.0 - Edge(p, step)
+}
+
+@NoGC
+fun Tune(o: *Osc, kind: I32, step: F64) {
+	o.kind = kind
+	o.dp = step
+	o.dq = step * 2.001
+	o.du = step * 4.012
+	if kind == 1 {
+		o.dq = step * 2.756
+		o.du = step * 5.404
+	} else if kind == 2 {
+		o.dq = step * 1.0053
+		o.du = step * 0.9949
+	} else if kind == 3 {
+		o.dq = step * 0.5
+	} else if kind == 4 {
+		o.dq = step * 2.0
+		o.du = step * 3.01
+	}
+}
+
+@NoGC
+fun StartOsc(kind: I32, step: F64) -> Osc {
+	var o = Osc{
+		kind: kind
+		p: 0.0
+		q: 0.0
+		u: 0.0
+		dp: step
+		dq: step
+		du: step
+	}
+	if kind == 2 {
+		o.q = 0.17
+		o.u = 0.75
+	}
+	Tune(&o, kind, step)
+	o
+}
+
+@NoGC
+fun Wave(o: *Osc, hit: F64) -> F64 {
+	let p = o.p
+	let q = o.q
+	let u = o.u
+	o.p = Cycle(p + o.dp)
+	o.q = Cycle(q + o.dq)
+	o.u = Cycle(u + o.du)
+	match o.kind {
+		0 => {
+			let amount = 0.012 + 0.091 * hit
+			let phase = Cycle(p + amount * Sine(q))
+			Sine(phase) * 0.83 + Sine(q) * 0.10 + Sine(u) * 0.19 * hit
+		}
+		1 => {
+			let bell = Sine(Cycle(p + 0.039 * hit * Sine(u)))
+			bell * 0.65 + Sine(q) * (0.081 + 0.3 * hit) + Sine(u) * 0.195 * hit
+		}
+		2 => {
+			let bank = Saw(p, o.dp) + Saw(q, o.dq) + Saw(u, o.du)
+			bank * 0.355 - Sine(p) * 0.46
+		}
+		3 => {
+			let pulse = Saw(p, o.dp) - Saw(Cycle(p + 0.26), o.dp)
+			pulse * 0.51 - (1.0 - 4.0 * Mag(q - 0.5)) * 0.22
+		}
+		4 => Sine(p) * 0.87 + Sine(q) * (0.07 + 0.1 * hit) + Sine(u) * 0.12 * hit
+		5 => 1.0 - 4.0 * Mag(p - 0.5)
+		6 => Saw(p, o.dp)
+		_ => Sine(p)
+	}
+}

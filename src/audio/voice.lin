@@ -1,0 +1,174 @@
+//! 旋律声部与合成打击乐共享声部分配器。噪声只用声部私有的确定性序列。
+@file:Unsafe
+
+struct Voice {
+	track: I32
+	key: I32
+	live: Bool
+	gate: I32
+	gain: F64
+	a: Osc
+	b: Osc
+	env: F64
+	attack: Bool
+	excite: F64
+	fall: F64
+	decay: F64
+	seed: I32
+	previous: F64
+}
+
+@NoGC
+fun Strike(e: *Engine, track: I32, key: I32, velocity: I32, gate: I32, live: Bool) {
+	var pick = 0i32
+	var least = 1.0e6
+	for j in 0..VOICES as I64 {
+		let v = e.voices + j
+		if v.gain == 0.0 {
+			pick = j as I32
+			break
+		}
+		var cost = v.gain * v.env
+		if v.live && v.gate > 0 {
+			cost += 2.0
+		}
+		if v.attack {
+			cost += 1.0
+		}
+		if cost < least {
+			least = cost
+			pick = j as I32
+		}
+	}
+	let v = e.voices + pick
+	let dt = 1.0 / e.rate as F64
+	v.track = track
+	v.key = key
+	v.live = live
+	v.gate = gate
+	v.gain = velocity as F64 * 0.00455
+	v.env = 0.0
+	v.attack = true
+	v.excite = 1.0
+	if track == 3 {
+		v.live = false
+		v.attack = false
+		v.gate = e.rate
+		v.env = 1.0
+		v.seed = 19231 + key * 777
+		v.previous = 0.0
+		v.a = StartOsc(7, dt)
+		v.b = StartOsc(7, dt)
+		v.fall = 1.0 - 68.0 * dt
+		let speed = if key == 0 {
+			13.5
+		} else if key == 1 {
+			22.0
+		} else if key == 2 {
+			52.0
+		} else {
+			35.0
+		}
+		v.decay = 1.0 - speed * dt
+		return
+	}
+	let c = e.channels + track
+	v.a = StartOsc(c.a, e.pitch[key])
+	v.b = StartOsc(c.b, e.pitch[key] * c.ratio)
+	v.fall = 1.0 - 6.4 * dt
+}
+
+fun ReleaseKey(e: *Engine, key: I32) {
+	for j in 0..VOICES as I64 {
+		let v = e.voices + j
+		if v.live && v.key == key && v.gate > 0 {
+			v.live = false
+			v.gate = if v.env == 0.0 { e.rate / 24 } else { 0 }
+		}
+	}
+}
+
+fun ReleaseAll(e: *Engine, liveOnly: Bool) {
+	for j in 0..VOICES as I64 {
+		let v = e.voices + j
+		if !liveOnly || v.live {
+			v.gate = 0
+			v.live = false
+		}
+	}
+}
+
+@NoGC
+fun Drum(v: *Voice) -> F64 {
+	let p = v.a.p
+	let dt = v.a.dp
+	let h = v.excite
+	v.excite *= v.fall
+	v.env *= v.decay
+	if v.key == 0 {
+		v.a.p = Cycle(p + (51.0 + 137.0 * h) * dt)
+		return Sine(p) * (1.0 + 0.25 * h) * 1.7
+	}
+	// 最大乘积小于 2^31，Windows 和 wasm32 的有符号算法一致。
+	v.seed = (v.seed * 21901 + 57) % 65536
+	let noise = v.seed as F64 / 32768.0 - 1.0
+	let high = noise - v.previous
+	v.previous = noise
+	if v.key == 1 {
+		v.a.p = Cycle(p + (173.0 + 63.0 * h) * dt)
+		return Sine(p) * (0.51 + 0.33 * h) + high * 0.49 + noise * 0.41
+	}
+	if v.key == 2 { return high * 0.43 }
+	v.a.p = Cycle(p + 483.0 * dt)
+	v.b.p = Cycle(v.b.p + 731.0 * dt)
+	(Sine(p) * 0.71 + Sine(v.b.p) * 0.41 + noise * 0.31 * h) * 0.81
+}
+
+@NoGC
+fun Voices(e: *Engine, count: I32) {
+	for j in 0..VOICES as I64 {
+		let v = e.voices + j
+		if v.gain <= 0.0 { continue }
+		let dest = e.scratch + v.track * BLOCK
+		let c = e.channels + v.track
+		var i = 0i32
+		if v.track == 3 {
+			for i < count {
+				if v.gate <= 0 || v.env < 0.00002 {
+					v.gain = 0.0
+					break
+				}
+				v.gate -= 1
+				let y = Drum(v)
+				dest[i] += y * v.gain * v.env
+				i += 1
+			}
+			continue
+		}
+		for i < count {
+			if v.gate > 0 {
+				v.gate -= 1
+				if v.attack {
+					v.env += c.attack
+					if v.env >= 1.0 {
+						v.env = 1.0
+						v.attack = false
+					}
+				} else {
+					v.env = c.sustain + (v.env - c.sustain) * c.decay
+				}
+			} else {
+				v.env *= c.release
+				if v.env * v.gain < 0.000005 {
+					v.gain = 0.0
+					break
+				}
+			}
+			let a = Wave(&v.a, v.excite)
+			let b = Wave(&v.b, v.excite)
+			dest[i] += (a + (b - a) * c.mix) * v.gain * v.env
+			v.excite *= v.fall
+			i += 1
+		}
+	}
+}

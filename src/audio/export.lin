@@ -1,0 +1,60 @@
+//! 分块离线渲染。最后一轮停止派发新音符，为包络和延迟保留两秒余音。
+@file:Unsafe
+
+import std.alloc
+
+internal fun FrameCount(e: *Engine, repeats: I32) -> I32 {
+	let span = e.song.Steps() as I64 * e.clock as I64 * repeats as I64
+	((span + e.tempo as I64 - 1) / e.tempo as I64) as I32
+}
+
+internal fun WaveBytes(e: *Engine, repeats: I32) -> I32 {
+	if repeats < 1 || repeats > 4 { return 0 }
+	44 + 4 * (FrameCount(e, repeats) + e.rate * 2)
+}
+
+internal fun Bounce(e: *Engine, repeats: I32) -> *U8 {
+	let bytes = WaveBytes(e, repeats)
+	if bytes == 0 {
+		panic "Invalid WAV length"
+	}
+	let storage = alloc.Alloc[U8](bytes as I64)
+	let words = storage as *I32
+	words[0] = 0x46464952
+	words[1] = bytes - 8
+	words[2] = 0x45564157
+	words[3] = 0x20746d66
+	words[4] = 16
+	words[5] = 0x00020001
+	words[6] = e.rate
+	words[7] = e.rate * 4
+	words[8] = 0x00100004
+	words[9] = 0x61746164
+	words[10] = bytes - 44
+	let samples = (storage + 44) as *I16
+	let body = FrameCount(e, repeats)
+	let total = body + e.rate * 2
+	Reset(e)
+	e.playing = true
+	var at = 0i32
+	for at < total {
+		if at == body {
+			e.playing = false
+			ReleaseAll(e, false)
+		}
+		let bound = if at < body { body } else { total }
+		let count = if bound - at < BLOCK { bound - at } else { BLOCK }
+		Render(e, count)
+		PCM(e, samples + at * 2, count)
+		at += count
+	}
+	let fade = e.rate / 8
+	var i = 0i32
+	for i < fade {
+		let k = 2 * (total - i - 1)
+		samples[k] = (samples[k] as I32 * i / fade) as I16
+		samples[k + 1] = (samples[k + 1] as I32 * i / fade) as I16
+		i += 1
+	}
+	storage
+}

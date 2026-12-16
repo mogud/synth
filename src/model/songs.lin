@@ -1,0 +1,144 @@
+//! 三段原创循环。前两小节保留原型中的 Fmaj9 / G6 / Em7 / Am9。
+fun Piano(s: Song) {
+	let lead: Array[I32, 64] = [69, 0, 0, 72, 0, 0, 76, 0, 74, 0, 0, 71, 0, 0, 67, 0, 71, 0, 0, 74, 0, 0, 79, 0, 76, 0, 0, 72, 0, 69, 0, 0, 69, 0, 0, 72, 0, 0, 76, 0, 74, 0, 0, 71, 0, 74, 76, 0, 79, 0, 0, 76, 0, 0, 74, 0, 72, 0, 0, 71, 0, 69, 0, 0]
+	let roots: Array[I32, 4] = [41, 43, 40, 45]
+	let low: Array[I32, 4] = [57, 59, 55, 60]
+	let top: Array[I32, 4] = [64, 64, 62, 67]
+	for i in 0..64 {
+		let n = i as I32
+		let tick = n % 8
+		let chord = n / 8 % 4
+		if tick == 0 {
+			s.Put(2, roots[chord] - LOW, n, 6, 105)
+			s.Put(1, low[chord] - LOW, n, 6, 78)
+			s.Put(1, top[chord] - LOW, n, 5, 74)
+		}
+		if tick == 4 {
+			s.Put(2, roots[chord] + 12 - LOW, n, 2, 45)
+		}
+		if lead[i] > 0 {
+			let len = if tick == 6 { 2 } else { 3 }
+			let vol = if tick == 0 {
+				111
+			} else if tick == 3 {
+				92
+			} else {
+				100
+			}
+			s.Put(0, lead[i] - LOW, n, len, vol)
+		}
+		if n % 16 == 0 || n % 16 == 9 || n % 16 == 6 {
+			s.Put(3, 0, n, 1, if tick == 0 { 98 } else { 70 })
+		}
+		if tick == 4 {
+			s.Put(3, 1, n, 1, 84)
+		}
+		if n % 2 == 0 {
+			s.Put(3, 2, n, 1, if n % 4 == 0 { 42 } else { 75 })
+		}
+		if n % 32 == 15 || n % 32 == 29 {
+			s.Put(3, 3, n, 1, 65)
+		}
+	}
+}
+
+fun Pulse(s: Song) {
+	s.Set(TEMPO, 126)
+	Preset(s, 0, 3)
+	Preset(s, 1, 2)
+	Preset(s, 2, 5)
+	s.Set(Param(0, LEVEL), 62)
+	s.Set(Param(1, LEVEL), 24)
+	s.Set(Param(2, LEVEL), 67)
+	s.Set(Param(3, LEVEL), 80)
+	let roots: Array[I32, 4] = [45, 41, 36, 43]
+	let riff: Array[I32, 16] = [69, 0, 76, 0, 72, 0, 71, 72, 0, 69, 0, 64, 0, 67, 69, 0]
+	let high: Array[I32, 4] = [60, 57, 64, 59]
+	for i in 0..64 {
+		let n = i as I32
+		let bar = n / 16
+		let k = n % 16
+		if k == 0 {
+			s.Put(1, high[bar] - LOW, n, 14, 87)
+			s.Put(1, roots[bar] + 19 - LOW, n, 14, 89)
+		}
+		if k % 4 == 2 || k == 15 {
+			s.Put(2, roots[bar] - LOW, n, 2, 111)
+		}
+		if riff[k] > 0 {
+			var key = riff[k]
+			if bar == 1 && k % 4 == 0 {
+				key += 3
+			}
+			if bar == 3 && k >= 9 {
+				key += 7
+			}
+			s.Put(0, key - LOW, n, if k % 4 == 0 { 2 } else { 1 }, if k % 4 == 0 { 104 } else { 84 })
+		}
+		if k % 4 == 0 {
+			s.Put(3, 0, n, 1, 117)
+		}
+		if k % 8 == 4 || n == 62 {
+			s.Put(3, 1, n, 1, 104)
+		}
+		if k % 2 == 0 || n % 16 >= 13 {
+			s.Put(3, 2, n, 1, if k % 4 == 2 { 95 } else { 47 })
+		}
+		if k % 8 == 3 {
+			s.Put(3, 3, n, 1, 78)
+		}
+	}
+}
+
+fun Clouds(s: Song) {
+	s.Set(TEMPO, 80)
+	Preset(s, 0, 1)
+	Preset(s, 1, 2)
+	s.Set(Param(1, LEVEL), 35)
+	s.Set(Param(3, LEVEL), 26)
+	let roots: Array[I32, 4] = [38, 43, 36, 41]
+	let low: Array[I32, 4] = [53, 55, 52, 57]
+	let high: Array[I32, 4] = [60, 62, 59, 64]
+	let melody: Array[I32, 16] = [69, 72, 76, 0, 74, 71, 69, 67, 64, 67, 71, 76, 72, 0, 69, 67]
+	for i in 0..4 {
+		let n = i as I32 * 16
+		s.Put(2, roots[i] - LOW, n, 14, 97)
+		s.Put(1, low[i] - LOW, n, 15, 70)
+		s.Put(1, high[i] - LOW, n, 14, 71)
+		s.Put(3, 0, n, 1, 79)
+		s.Put(3, 2, n + 6, 1, 62)
+		s.Put(3, 3, n + 12, 1, 59)
+		s.Put(3, 2, n + 14, 1, 39)
+	}
+	for i in 0..16 {
+		if melody[i] != 0 {
+			s.Put(0, melody[i] - LOW, i as I32 * 4, 4, if i % 2 == 0 { 92 } else { 65 })
+		}
+	}
+}
+
+internal fun Load(s: Song, index: I32) {
+	s.Set(SONG, index)
+	s.Set(BARS, 4)
+	s.Set(TEMPO, 104)
+	s.Set(MASTER, 62)
+	let levels: Array[I32, 4] = [82, 27, 48, 54]
+	let pans: Array[I32, 4] = [0, -12, 0, 5]
+	for i in 0..4 {
+		let track = i as I32
+		s.Clear(track)
+		s.Set(Param(track, LEVEL), levels[i])
+		s.Set(Param(track, PAN), pans[i])
+		s.Set(Param(track, MUTE), 0)
+		s.Set(Param(track, SOLO), 0)
+		Preset(s, track, if track == 0 { 0 } else { 4 })
+	}
+	Kit(s, 3)
+	match index {
+		0 => Piano(s)
+		1 => Pulse(s)
+		2 => Clouds(s)
+		_ => {}
+	}
+	s.Seal()
+}

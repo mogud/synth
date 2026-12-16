@@ -1,0 +1,24 @@
+//! 验证真实设备的缓冲回收与 PCM 内容。提交给声卡前清零，不改变用户音量。
+@file:Unsafe
+
+import src.windows.output
+import src.audio
+
+@Extern("Sleep", lib: "kernel32")
+fun sleep(millis: U32)
+
+pub fun Main() -> I64 {
+	let d = output.Open(true)
+	defer output.Close(d)
+	if !output.Ready(d) {
+		Println("No output device")
+		return 2
+	}
+	output.Command(d, audio.PLAY, 0, 0, 0)
+	sleep(620)
+	let blocks = output.Counters(d, false)
+	let samples = output.Counters(d, true)
+	Println(I64ToString(blocks) + " blocks, " + I64ToString(samples) + " non-zero samples")
+	if blocks < 24 || samples < 1000 || !output.Ready(d) { return 1 }
+	0
+}

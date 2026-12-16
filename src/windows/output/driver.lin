@@ -1,0 +1,164 @@
+//! 系统事件驱动的短缓冲队列。音频线程只访问非托管数据；窗口消息或文件对话框不会阻塞它。
+@file:When(BuildTarget.OS == .Windows)
+@file:Unsafe
+
+import std.ffi
+import std.alloc
+import src.audio
+import src.model
+
+const FRAMES: I32 = 384
+const COUNT: I32 = 4
+
+internal struct Driver {
+	engine: *audio.Engine
+	lock: *I64
+	data: *I16
+	headers: *WaveHeader
+	handle: I64
+	event: I64
+	thread: I64
+	prepared: I32
+	quit: Bool
+	failed: Bool
+	silent: Bool
+	blocks: I64
+	hits: I64
+}
+
+@NoGC
+fun Pump(address: I64) -> U32 {
+	let d = address as *Driver
+	var next = 0i32
+	for true {
+		enter(d.lock)
+		if d.quit {
+			leave(d.lock)
+			return 0
+		}
+		let h = d.headers + next
+		// 只有未入队的头部才可重写。回调事件可能合并，按提交顺序排空所有可用缓冲。
+		if h.flags & 16 != 0 {
+			leave(d.lock)
+			_ = wait(d.event, 50)
+			continue
+		}
+		audio.Render(d.engine, FRAMES)
+		audio.PCM(d.engine, h.data, FRAMES)
+		if d.silent {
+			for i in 0..768 {
+				if h.data[i] != 0 {
+					d.hits += 1
+				}
+				h.data[i] = 0
+			}
+		}
+		d.blocks += 1
+		leave(d.lock)
+		if waveWrite(d.handle, h, SizeOf[WaveHeader]() as U32) != 0 {
+			enter(d.lock)
+			d.failed = true
+			leave(d.lock)
+			return 1
+		}
+		next = (next + 1) % COUNT
+	}
+	0
+}
+
+fun Start(d: *Driver) -> Bool {
+	d.event = createEvent(0, 0, 0, 0)
+	if d.event == 0 { return false }
+	// WAVE_FORMAT_PCM, 2 ch, 48 kHz, 192000 B/s, 4 B/frame, 16 bit, cbSize=0
+	let fmt: Array[U32, 5] = [0x00020001, 48000, 192000, 0x00100004, 0]
+	if waveOpen(&d.handle, 0xffffffff, fmt.AsPtr(), d.event, 0, 0x50000) != 0 {
+		return false
+	}
+	for i in 0..COUNT as I64 {
+		let h = d.headers + i
+		h.data = d.data + i * 2 * FRAMES as I64
+		h.bytes = (4 * FRAMES) as U32
+		if wavePrepare(d.handle, h, SizeOf[WaveHeader]() as U32) != 0 { return false }
+		d.prepared += 1
+	}
+	let proc = ffi.CFunc.Of(Pump)
+	d.thread = createThread(0, 0, proc as I64, d as I64, 0, 0)
+	if d.thread == 0 { return false }
+	_ = priority(d.thread, 1)
+	true
+}
+
+internal fun Open(silent: Bool) -> *Driver {
+	let d = alloc.Alloc[Driver](1)
+	d.engine = audio.New(48000)
+	d.lock = alloc.Alloc[I64](8)
+	d.headers = alloc.Alloc[WaveHeader](COUNT as I64)
+	d.data = alloc.Alloc[I16]((COUNT * FRAMES * 2) as I64)
+	d.silent = silent
+	initLock(d.lock)
+	if !Start(d) {
+		d.failed = true
+	}
+	d
+}
+
+internal fun Ready(d: *Driver) -> Bool {
+	enter(d.lock)
+	let ok = !d.failed
+	leave(d.lock)
+	ok
+}
+
+internal fun Counters(d: *Driver, hits: Bool) -> I64 {
+	enter(d.lock)
+	let n = if hits { d.hits } else { d.blocks }
+	leave(d.lock)
+	n
+}
+
+internal fun Apply(d: *Driver, s: model.Song) {
+	enter(d.lock)
+	audio.Apply(d.engine, s)
+	leave(d.lock)
+}
+
+internal fun Command(d: *Driver, op: I32, track: I32, key: I32, velocity: I32) {
+	enter(d.lock)
+	audio.Command(d.engine, op, track, key, velocity)
+	leave(d.lock)
+}
+
+internal fun Meter(d: *Driver, dest: *F32) {
+	enter(d.lock)
+	for i in 0..audio.SIGNALS as I64 {
+		dest[i] = d.engine.signals[i]
+	}
+	leave(d.lock)
+}
+
+internal fun Close(d: *Driver) {
+	if d.thread != 0 {
+		enter(d.lock)
+		d.quit = true
+		leave(d.lock)
+		_ = signal(d.event)
+		_ = wait(d.thread, 0xffffffff)
+		_ = close(d.thread)
+	}
+	if d.handle != 0 {
+		_ = waveReset(d.handle)
+		for i in 0..d.prepared as I64 {
+			_ = waveUnprepare(d.handle, d.headers + i, SizeOf[WaveHeader]() as U32)
+		}
+		_ = waveClose(d.handle)
+	}
+	if d.event != 0 {
+		_ = close(d.event)
+	}
+	deleteLock(d.lock)
+	alloc.Free(d.lock)
+	alloc.Free(d.headers)
+	alloc.Free(d.data)
+	audio.Dispose(d.engine)
+	alloc.Free(d)
+}

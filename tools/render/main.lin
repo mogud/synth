@@ -1,0 +1,30 @@
+//! 命令行回归用的无界面原生渲染器。无需声卡。
+@file:Unsafe
+
+import std.ffi
+import std.fs
+import std.os
+import std.strings
+import std.alloc
+import src.audio
+import src.model
+
+pub fun Main() -> I64 {
+	let args = os.Args()
+	if args.Len() < 3 {
+		Println("render INDEX OUTPUT.wav [RATE]")
+		return 1
+	}
+	let index = I64.Parse(args[1]) ?? -1
+	let rate = if args.Len() >= 4 { I64.Parse(args[3]) ?? 0 } else { 48000 }
+	if !audio.Supported(rate as I32) || index < 0 || index > 3 { return 1 }
+	let e = audio.New(rate as I32)
+	defer audio.Dispose(e)
+	model.Load(e.song, index as I32)
+	audio.Configure(e)
+	let data = audio.Bounce(e, 1)
+	defer alloc.Free(data)
+	let bytes = audio.WaveBytes(e, 1) as I64
+	if !fs.WriteText(args[2], ffi.StringFromBytes(data, bytes)) { return 2 }
+	0
+}

@@ -1,0 +1,62 @@
+//! waveOut 仅负责向系统送交交错的 16 位 PCM。所有合成与混音留在 src/audio。
+@file:When(BuildTarget.OS == .Windows)
+
+@ReprC
+struct WaveHeader {
+	data: *I16
+	bytes: U32
+	recorded: U32
+	user: I64
+	flags: U32
+	loops: U32
+	next: I64
+	reserved: I64
+}
+
+@Extern("waveOutOpen", lib: "winmm")
+fun waveOpen(handle: *I64, device: U32, format: *U32, event: I64, user: I64, flags: U32) -> U32
+
+@Extern("waveOutPrepareHeader", lib: "winmm")
+fun wavePrepare(handle: I64, header: *WaveHeader, bytes: U32) -> U32
+
+@Extern("waveOutUnprepareHeader", lib: "winmm")
+fun waveUnprepare(handle: I64, header: *WaveHeader, bytes: U32) -> U32
+
+@Extern("waveOutWrite", lib: "winmm")
+fun waveWrite(handle: I64, header: *WaveHeader, bytes: U32) -> U32
+
+@Extern("waveOutReset", lib: "winmm")
+fun waveReset(handle: I64) -> U32
+
+@Extern("waveOutClose", lib: "winmm")
+fun waveClose(handle: I64) -> U32
+
+@Extern("InitializeCriticalSection", lib: "kernel32")
+fun initLock(p: *I64)
+
+@Extern("EnterCriticalSection", lib: "kernel32")
+fun enter(p: *I64)
+
+@Extern("LeaveCriticalSection", lib: "kernel32")
+fun leave(p: *I64)
+
+@Extern("DeleteCriticalSection", lib: "kernel32")
+fun deleteLock(p: *I64)
+
+@Extern("CreateEventW", lib: "kernel32")
+fun createEvent(security: I64, manual: I32, initial: I32, name: I64) -> I64
+
+@Extern("SetEvent", lib: "kernel32")
+fun signal(event: I64) -> I32
+
+@Extern("WaitForSingleObject", lib: "kernel32")
+fun wait(handle: I64, timeout: U32) -> U32
+
+@Extern("CreateThread", lib: "kernel32")
+fun createThread(security: I64, stack: I64, start: I64, arg: I64, flags: U32, id: I64) -> I64
+
+@Extern("SetThreadPriority", lib: "kernel32")
+fun priority(thread: I64, level: I32) -> I32
+
+@Extern("CloseHandle", lib: "kernel32")
+fun close(handle: I64) -> I32

@@ -1,0 +1,90 @@
+//! 每种预置都是双振荡器的参数快照。调整音色时保留混音台状态。
+
+internal fun PresetName(id: I32) -> String {
+	match id {
+		0 => "电钢琴"
+		1 => "玻璃铃"
+		2 => "暖弦乐"
+		3 => "像素方波"
+		4 => "柔光键盘"
+		_ => "深潜贝斯"
+	}
+}
+
+internal fun OscName(id: I32) -> String {
+	match id {
+		0 => "电钢 FM"
+		1 => "钟铃 FM"
+		2 => "弦乐组"
+		3 => "脉冲波"
+		4 => "柔和正弦"
+		5 => "三角波"
+		6 => "锯齿波"
+		_ => "纯正弦"
+	}
+}
+
+internal fun TrackName(track: I32) -> String {
+	match track {
+		0 => "主旋律"
+		1 => "和声"
+		2 => "贝斯"
+		_ => "鼓机"
+	}
+}
+
+internal fun DrumName(row: I32) -> String {
+	match row {
+		0 => "底鼓"
+		1 => "军鼓"
+		2 => "踩镲"
+		_ => "打击"
+	}
+}
+
+internal fun SongName(index: I32) -> String {
+	match index {
+		0 => "暮色电台"
+		1 => "霓虹脉冲"
+		2 => "云层之间"
+		_ => "空白工程"
+	}
+}
+
+internal fun Preset(s: Song, track: I32, index: I32) {
+	let id = Limit(index, 0, 5)
+	if track < 0 || track >= TRACKS { return }
+	// 波形 A/B，混合量，微调，ADSR（毫秒，延音为百分比），低通、共振和延迟发送。
+	var values: Array[I32, 11] = Array.Zero()
+	match id {
+		0 => {
+			values = [0, 4, 12, 4, 6, 820, 24, 490, 63, 9, 30]
+		}
+		1 => {
+			values = [1, 7, 11, 9, 3, 930, 12, 1020, 86, 13, 44]
+		}
+		2 => {
+			values = [2, 5, 21, -7, 135, 1150, 68, 810, 46, 8, 36]
+		}
+		3 => {
+			values = [3, 6, 8, 0, 2, 450, 28, 82, 79, 16, 23]
+		}
+		4 => {
+			values = [4, 7, 15, 5, 23, 560, 21, 480, 52, 10, 22]
+		}
+		_ => {
+			values = [5, 6, 32, 3, 6, 490, 42, 226, 23, 41, 4]
+		}
+	}
+	s.Set(Param(track, PATCH), id)
+	for i in 0..11 {
+		s.Set(Param(track, OSC_A + i as I32), values[i])
+	}
+}
+
+internal fun Kit(s: Song, track: I32) {
+	Preset(s, track, 0)
+	s.Set(Param(track, CUTOFF), 92)
+	s.Set(Param(track, RESONANCE), 0)
+	s.Set(Param(track, DELAY), 6)
+}

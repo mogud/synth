@@ -1,0 +1,11 @@
+//! 单独运行，观察响应头。该样例不发出网络请求。
+import std.http
+
+pub fun Main() -> I64 {
+	let head = http.Response.Ok("")
+	head.headers.Set("Content-Length", "3")
+	Println(head.Format())
+	let empty = http.Response.New(204, "No Content", "")
+	Println(empty.Format())
+	0
+}
