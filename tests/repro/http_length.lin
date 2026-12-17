@@ -1,11 +1,18 @@
-//! 单独运行，观察响应头。该样例不发出网络请求。
+//! 验证 HEAD 的长度、显式长度头和 204 的空响应。
 import std.http
+import std.strings
 
 pub fun Main() -> I64 {
 	let head = http.Response.Ok("")
 	head.headers.Set("Content-Length", "3")
-	Println(head.Format())
-	let empty = http.Response.New(204, "No Content", "")
-	Println(empty.Format())
+	let explicit = head.Format()
+	let auto = http.Response.Ok("abc").FormatWithBody(false)
+	for wire in [explicit, auto] {
+		if wire.Split("Content-Length:").Len() != 2 { return 1 }
+		if !wire.Contains("Content-Length: 3\r\n") { return 2 }
+		if !wire.EndsWith("\r\n\r\n") { return 3 }
+	}
+	let empty = http.Response.New(204, "No Content", "").Format()
+	if empty.Contains("Content-Length:") { return 4 }
 	0
 }

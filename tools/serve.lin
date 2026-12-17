@@ -50,8 +50,6 @@ fun Page(req: http.Request) -> http.Response {
 	response
 }
 
-// Lin 0.10.0 的 Response.Format 会自动追加正文长度。先生成完整 GET 响应，
-// 再对 HEAD 只发送首部，避免手工设置 Content-Length 导致重复。见 docs/lin-issues.md。
 fun Reply(stream: net.TcpStream) {
 	var conn = stream
 	defer {
@@ -73,9 +71,8 @@ fun Reply(stream: net.TcpStream) {
 		}
 	}
 	if let .Ok(req) = http.ParseRequest(raw) {
-		let response = Page(req)
-		let wire = response.Format()
-		let end = if req.method == "HEAD" { wire.IndexOf("\r\n\r\n") + 4 } else { wire.Len() }
+		let wire = Page(req).FormatWithBody(req.method != "HEAD")
+		let end = wire.Len()
 		var sent = 0
 		for sent < end {
 			match conn.Send(wire.Slice(sent, end)) {

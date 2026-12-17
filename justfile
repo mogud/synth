@@ -1,7 +1,7 @@
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
-version := "0.10.0"
-sha256 := "79f2723f12597a127f096faf04a3d77c5c3831b9a1f0267eaeb50d7ee597ed71"
+version := "0.11.1"
+sha256 := "914693eadc460f0f035d3743c9e7adce297d5b3c123acd800d2a06ca9cbcd763"
 ext := if os() == "windows" { ".exe" } else { "" }
 local_lin := "./.lin/bin/lin" + ext
 lin := if path_exists(local_lin) == "true" { local_lin } else { "lin" }
@@ -73,6 +73,10 @@ test-audio: engine
     node --test tests/parity.test.mjs
 
 test: test-audio
+    {{lin}} run tests/repro/http_length.lin
+    {{lin}} run tests/repro/array_context.lin
+    {{lin}} build tests/repro/condition --target x86_64-windows -o .lin/tmp/condition.exe
+    {{lin}} build tests/repro/condition --target wasm32-none -o .lin/tmp/condition.wasm
     {{lin}} test src/studio --no-cache
     {{lin}} test src/studio --target wasm32-wasi --no-cache
 
