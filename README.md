@@ -1,6 +1,6 @@
 # Lin Synth
 
-用 [Lin](https://github.com/mogud/lin) 编写的实时合成器与四轨音乐工作站。在浏览器里写一段旋律，保存成 `.synth`，就能在 Windows 上继续改编、演奏和导出。两个版本共用音频内核、编辑器和界面代码。
+用 [Lin](https://github.com/linlang-dev/lin) 编写的实时合成器与四轨音乐工作站。在浏览器里写一段旋律，保存成 `.synth`，就能在 Windows 上继续改编、演奏和导出。两个版本共用音频内核、编辑器和界面代码。
 
 **[在线演奏](https://mogud.github.io/synth/)**　·　**[下载 Windows x64 便携版](https://github.com/mogud/synth/releases/latest/download/LinSynth-0.1.1-windows-x64.zip)**　·　[试听《暮色电台》](https://github.com/mogud/synth/releases/latest/download/LinSynth-Radio.wav)
 
