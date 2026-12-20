@@ -181,7 +181,7 @@ def Song {
 
 	internal fun Put(self, track: I32, row: I32, step: I32, length: I32, velocity: I32) {
 		if !InGrid(track, row, step) { return }
-		let len = if track == DRUMS { 1 } else { Limit(length, 1, STEPS - step) }
+		let len: I32 = if track == DRUMS { 1 } else { Limit(length, 1, STEPS - step) }
 		let prev = self.Start(track, row, step)
 		if prev >= 0 && prev < step {
 			let id = Cell(track, row, prev)

@@ -25,6 +25,8 @@ pub fun Main() -> I64 {
 	let data = audio.Bounce(e, 1)
 	defer alloc.Free(data)
 	let bytes = audio.WaveBytes(e, 1) as I64
-	if !fs.WriteText(args[2], ffi.StringFromBytes(data, bytes)) { return 2 }
+	if let .Err(_) = fs.WriteText(args[2], ffi.StringFromBytes(data, bytes)) {
+		return 2
+	}
 	0
 }

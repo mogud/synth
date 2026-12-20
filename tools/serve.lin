@@ -44,7 +44,13 @@ fun Page(req: http.Request) -> http.Response {
 	if !fs.Exists(path) || fs.IsDirectory(path) {
 		return http.Response.NotFound("File not found")
 	}
-	let response = http.Response.Ok(fs.ReadText(path))
+	let body = match fs.ReadText(path) {
+		.Ok(text) => text
+		.Err(_) => {
+			return http.Response.NotFound("File not found")
+		}
+	}
+	let response = http.Response.Ok(body)
 	response.headers.Set("Content-Type", Mime(file))
 	response.headers.Set("Cache-Control", "no-store")
 	response

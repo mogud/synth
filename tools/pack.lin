@@ -33,7 +33,7 @@ fun Dword(bytes: List[U8], value: I64) {
 
 fun Wide(dst: *U16, s: String) -> I64 {
 	var n: I32 = 0
-	pin (s) {
+	fixed (s) {
 		n = convert(65001, 0, s.AsPtr(), s.Len() as I32, dst, 255)
 	}
 	dst[n as I64] = 0
@@ -127,7 +127,7 @@ fun Metadata(version: String) -> List[U8] {
 
 fun PushBlob(handle: I64, kind: I64, bytes: List[U8]) -> Bool {
 	if bytes.Len() == 0 { return false }
-	pin (bytes) {
+	fixed (bytes) {
 		return put(handle, kind, 1, 2052, bytes.AsPtr(), bytes.Len() as U32) != 0
 	}
 }
@@ -140,9 +140,14 @@ fun Resources(h: I64, version: String) -> Bool {
 	Word(group, icons.Len())
 	for i in 0..icons.Len() {
 		let size = icons[i]
-		let data = fs.ReadText(".lin/tmp/app" + I64ToString(size) + ".png")
+		let data = match fs.ReadText(".lin/tmp/app" + I64ToString(size) + ".png") {
+			.Ok(content) => content
+			.Err(_) => {
+				return false
+			}
+		}
 		if data.Len() < 32 { return false }
-		pin (data) {
+		fixed (data) {
 			if put(h, 3, i + 1, 2052, data.AsPtr(), data.Len() as U32) == 0 { return false }
 		}
 		let side = size % 256
@@ -157,7 +162,12 @@ fun Resources(h: I64, version: String) -> Bool {
 }
 
 fun GUI() -> Bool {
-	let data = fs.ReadText(TARGET)
+	let data = match fs.ReadText(TARGET) {
+		.Ok(content) => content
+		.Err(_) => {
+			return false
+		}
+	}
 	if data.Len() < 1024 || data.Slice(0, 2) != "MZ" { return false }
 	let pe = data.ByteAt(60) as I64 + data.ByteAt(61) as I64 * 256
 	let mark = pe + 24 + 68
@@ -168,7 +178,10 @@ fun GUI() -> Bool {
 	out.Append(data.Slice(0, mark))
 	out.AppendByte(2)
 	out.Append(data.Slice(mark + 1, data.Len()))
-	fs.WriteText(TARGET, out.Build())
+	match fs.WriteText(TARGET, out.Build()) {
+		.Ok(_) => true
+		.Err(_) => false
+	}
 }
 
 fun MakeIcons() -> Bool {
@@ -200,7 +213,10 @@ fun MakeIcons() -> Bool {
 }
 
 pub fun Main() -> I64 {
-	let manifest = fs.ReadText("lin.toml")
+	let manifest = match fs.ReadText("lin.toml") {
+		.Ok(content) => content
+		.Err(_) => ""
+	}
 	var version = ""
 	for line in manifest.Split("\n") {
 		if line.IndexOf("version") == 0 {

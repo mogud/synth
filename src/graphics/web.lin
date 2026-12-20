@@ -55,7 +55,7 @@ def Canvas {
 
 	internal fun Text(self, r: model.Box, s: String, size: I64, weight: I64, align: I64, rgb: I64) {
 		if s.Len() == 0 { return }
-		pin (s) {
+		fixed (s) {
 			label(r.x, r.y, r.w, r.h, s.AsPtr() as I32, s.Len() as I32, size as I32, weight as I32, align as I32, rgb as I32)
 		}
 	}

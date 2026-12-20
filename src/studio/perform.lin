@@ -23,7 +23,8 @@ internal struct Take {
 }
 
 internal fun Position(s: ^Session) -> I32 {
-	s.cycle * s.song.Steps() + s.step + if s.fraction >= 0.5 { 1 } else { 0 }
+	let extra: I32 = if s.fraction >= 0.5 { 1 } else { 0 }
+	s.cycle * s.song.Steps() + s.step + extra
 }
 
 fun FinishNote(s: ^Session, key: I32) {

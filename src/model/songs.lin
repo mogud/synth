@@ -17,8 +17,8 @@ fun Piano(s: Song) {
 			s.Put(2, roots[chord] + 12 - LOW, n, 2, 45)
 		}
 		if lead[i] > 0 {
-			let len = if tick == 6 { 2 } else { 3 }
-			let vol = if tick == 0 {
+			let len: I32 = if tick == 6 { 2 } else { 3 }
+			let vol: I32 = if tick == 0 {
 				111
 			} else if tick == 3 {
 				92

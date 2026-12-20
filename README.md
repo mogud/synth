@@ -2,7 +2,7 @@
 
 用 [Lin](https://github.com/linlang-dev/lin) 编写的实时合成器与四轨音乐工作站。在浏览器里写一段旋律，保存成 `.synth`，就能在 Windows 上继续改编、演奏和导出。两个版本共用音频内核、编辑器和界面代码。
 
-**[在线演奏](https://mogud.github.io/synth/)**　·　**[下载 Windows x64 便携版](https://github.com/mogud/synth/releases/latest/download/LinSynth-0.1.1-windows-x64.zip)**　·　[试听《暮色电台》](https://github.com/mogud/synth/releases/latest/download/LinSynth-Radio.wav)
+**[在线演奏](https://mogud.github.io/synth/)**　·　**[下载 Windows x64 便携版](https://github.com/mogud/synth/releases/latest/download/LinSynth-0.1.2-windows-x64.zip)**　·　[试听《暮色电台》](https://github.com/mogud/synth/releases/latest/download/LinSynth-Radio.wav)
 
 ![Lin Synth 在 Windows 上播放暮色电台，四轨混音器、波形和频谱、双振荡器音色库、钢琴卷帘与演奏键盘](docs/studio.png)
 
@@ -50,7 +50,7 @@ WAV 统一为 48 kHz、16 位立体声。浏览器实时播放跟随设备采样
 
 ## 从源码运行
 
-需要 [just](https://github.com/casey/just)。在仓库根目录执行 `just setup`，下载并校验 Lin 0.11.1 官方 SDK，安装在本工程的 `.lin/` 下。若已在 PATH 中安装对应版本的 Lin，可直接构建。
+需要 [just](https://github.com/casey/just)。在仓库根目录执行 `just setup`，下载并校验 Lin 0.18.0 官方 SDK，安装在本工程的 `.lin/` 下。若已在 PATH 中安装对应版本的 Lin，可直接构建。
 
 ```sh
 just setup
