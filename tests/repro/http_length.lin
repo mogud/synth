@@ -5,14 +5,23 @@ import std.strings
 pub fun Main() -> I64 {
 	let head = http.Response.Ok("")
 	head.headers.Set("Content-Length", "3")
-	let explicit = head.Format()
-	let auto = http.Response.Ok("abc").FormatWithBody(false)
+	let explicit = match head.Format() {
+		.Ok(w) => w
+		.Err(_) => return 10
+	}
+	let auto = match http.Response.Ok("abc").FormatWithBody(false, false) {
+		.Ok(w) => w
+		.Err(_) => return 11
+	}
 	for wire in [explicit, auto] {
 		if wire.Split("Content-Length:").Len() != 2 { return 1 }
 		if !wire.Contains("Content-Length: 3\r\n") { return 2 }
 		if !wire.EndsWith("\r\n\r\n") { return 3 }
 	}
-	let empty = http.Response.New(204, "No Content", "").Format()
+	let empty = match http.Response.New(204, "No Content", "").Format() {
+		.Ok(w) => w
+		.Err(_) => return 12
+	}
 	if empty.Contains("Content-Length:") { return 4 }
 	0
 }

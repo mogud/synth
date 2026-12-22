@@ -39,7 +39,7 @@ fun MiniNotes(c: gfx.Canvas, s: ^st.Session, r: model.Box, t: I32, bar: I32, tin
 			let row = j as I32
 			let note = s.song.Note(t, row, from + i as I32)
 			if note == 0 { continue }
-			let y = r.y + if t == 3 { row - min } else { max - row } as F64 * h
+			let y = r.y + (if t == 3 { row - min } else { max - row }) as F64 * h
 			let len = model.Limit(note & 255, 1, 16 - i as I32)
 			let height = if t == 3 {
 				h * 0.67
@@ -67,7 +67,7 @@ fun Arrangement(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 		let track = t as I32
 		let tint = Color(track)
 		let y = r.y + t as F64 * h
-		let label = R(r.x - if s.compact { 68.0 } else { 96.0 }, y + 3.0, if s.compact { 64.0 } else { 88.0 }, h - 6.0)
+		let label = R(r.x - (if s.compact { 68.0 } else { 96.0 }), y + 3.0, if s.compact { 64.0 } else { 88.0 }, h - 6.0)
 		let hover = Touch(c, s, label, st.TRACK, track)
 		Middle(c, label, model.TrackName(track), 14, 600, if hover { INK } else { tint })
 		for i in 0..4 {

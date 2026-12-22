@@ -3,7 +3,7 @@
 @file:Unsafe
 
 import std.alloc
-import std.ffi
+import std.runtime
 import src.studio as st
 import src.graphics as gfx
 import src.audio
@@ -122,7 +122,7 @@ fun Exercise(hwnd: I64, host: ^Host, file: String, frames: I64) -> I64 {
 		}
 		if i % 137 == 0 {
 			DropTarget(host)
-			ffi.GcCollect()
+			runtime.GcCollect()
 		}
 		Dispatch(hwnd, host)
 		Animate(hwnd, host)

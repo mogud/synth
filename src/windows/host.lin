@@ -3,7 +3,7 @@
 @file:Unsafe
 
 import core.math
-import std.ffi
+import core.ffi
 import std.time
 import src.audio
 import src.windows.output

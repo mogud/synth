@@ -2,7 +2,7 @@
 @file:When(BuildTarget.OS == .Windows)
 @file:Unsafe
 
-import std.ffi
+import core.ffi
 import std.alloc
 import src.audio
 import src.studio as st

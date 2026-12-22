@@ -2,7 +2,7 @@
 @file:When(BuildTarget.OS == .Windows)
 @file:Unsafe
 
-import std.ffi
+import core.ffi
 
 @Extern("CoCreateInstance", lib: "ole32")
 fun comNew(clsid: *U32, outer: I64, context: U32, iid: *U32, out: *I64) -> I32

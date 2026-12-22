@@ -11,7 +11,7 @@ internal const VOICES: I32 = 32
 internal const SCOPE: I32 = 1024
 internal const SIGNALS: I32 = 80 + SCOPE
 
-struct Channel {
+struct TrackChannel {
 	a: I32
 	b: I32
 	ratio: F64
@@ -44,7 +44,7 @@ internal struct Engine {
 	internal remaining: I32
 	internal loops: I32
 	voices: *Voice
-	channels: *Channel
+	channels: *TrackChannel
 	pitch: *F64
 	scratch: *F64
 	left: *F32
@@ -75,7 +75,7 @@ internal fun New(rate: I32) -> *Engine {
 	e.clock = rate * 15
 	e.song = model.New()
 	e.voices = alloc.Alloc[Voice](VOICES as I64)
-	e.channels = alloc.Alloc[Channel](4)
+	e.channels = alloc.Alloc[TrackChannel](4)
 	e.pitch = alloc.Alloc[F64](128)
 	e.output = alloc.Alloc[F32](2 * BLOCK as I64)
 	e.signals = alloc.Alloc[F32](SIGNALS as I64)

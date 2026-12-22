@@ -120,7 +120,7 @@ fun Drums(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 	for i in 0..4 {
 		let row = i as I32
 		let y = r.y + i as F64 * h
-		let label = R(r.x - if s.compact { 68.0 } else { 96.0 }, y + 4.0, if s.compact { 64.0 } else { 85.0 }, h - 8.0)
+		let label = R(r.x - (if s.compact { 68.0 } else { 96.0 }), y + 4.0, if s.compact { 64.0 } else { 85.0 }, h - 8.0)
 		let over = st.Zone(s, label, st.PAD, row)
 		c.Tint(label, 7.0, colors[i], if over { 0.23 } else { 0.085 })
 		if s.compact {

@@ -4,6 +4,7 @@ import std.http
 import std.net
 import std.os
 import std.strings
+import std.time
 
 fun Mime(file: String) -> String {
 	if file.EndsWith(".mjs") { return "application/javascript; charset=utf-8" }
@@ -61,15 +62,20 @@ fun Reply(stream: net.TcpStream) {
 	defer {
 		conn.Close()
 	}
-	conn.SetReadTimeoutMs(4000)
-	conn.SetWriteTimeoutMs(10000)
+	conn.SetReadTimeout(time.Duration.FromMillis(4000))
+	conn.SetWriteTimeout(time.Duration.FromMillis(10000))
 	var raw = ""
 	for !raw.Contains("\r\n\r\n") {
 		if raw.Len() >= 16384 { return }
-		match conn.Recv(4096) {
-			.Ok(part) => {
-				if part.Len() == 0 { return }
-				raw += part
+		let buf: List[U8] = []
+		match conn.Read(buf, 4096) {
+			.Ok(n) => {
+				if n == 0 { return }
+				let chunk = StringBuilder.New()
+				for i in 0..n {
+					chunk.AppendByte(buf[i])
+				}
+				raw += chunk.Build()
 			}
 			.Err(_) => {
 				return
@@ -77,11 +83,14 @@ fun Reply(stream: net.TcpStream) {
 		}
 	}
 	if let .Ok(req) = http.ParseRequest(raw) {
-		let wire = Page(req).FormatWithBody(req.method != "HEAD")
+		let wire = match Page(req).FormatWithBody(req.method != "HEAD", false) {
+			.Ok(w) => w
+			.Err(_) => return
+		}
 		let end = wire.Len()
 		var sent = 0
 		for sent < end {
-			match conn.Send(wire.Slice(sent, end)) {
+			match conn.Write(wire.Slice(sent, end).Bytes()) {
 				.Ok(count) => {
 					if count == 0 { return }
 					sent += count
@@ -95,13 +104,23 @@ fun Reply(stream: net.TcpStream) {
 }
 
 fun Serve(port: I64) -> Unit ! String {
-	var listener = try net.TcpListener.Listen("127.0.0.1", port)
+	let addr = match net.SocketAddr.FromHostPort("127.0.0.1", port as U16) {
+		.Some(a) => a
+		.None => return .Err("Invalid listen address")
+	}
+	var listener = match net.TcpListener.Listen(addr) {
+		.Ok(l) => l
+		.Err(e) => return .Err(e.ToString())
+	}
 	defer {
 		listener.Close()
 	}
 	Println("Lin Synth  http://127.0.0.1:" + I64ToString(port))
 	for {
-		let conn = try listener.Accept()
+		let conn = match listener.Accept() {
+			.Ok(s) => s
+			.Err(e) => return .Err(e.ToString())
+		}
 		_ = spawn { Reply(conn) }
 	}
 	.Ok(.())

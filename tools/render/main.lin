@@ -1,7 +1,6 @@
 //! 命令行回归用的无界面原生渲染器。无需声卡。
 @file:Unsafe
 
-import std.ffi
 import std.fs
 import std.os
 import std.strings
@@ -25,7 +24,12 @@ pub fun Main() -> I64 {
 	let data = audio.Bounce(e, 1)
 	defer alloc.Free(data)
 	let bytes = audio.WaveBytes(e, 1) as I64
-	if let .Err(_) = fs.WriteText(args[2], ffi.StringFromBytes(data, bytes)) {
+	let out: List[U8] = []
+	out.Reserve(bytes)
+	for i in 0..bytes {
+		out.Push(data[i])
+	}
+	if let .Err(_) = fs.WriteBytes(args[2], out.AsSlice()) {
 		return 2
 	}
 	0
