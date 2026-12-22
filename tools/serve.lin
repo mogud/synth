@@ -42,7 +42,7 @@ fun Page(req: http.Request) -> http.Response {
 		file = "/index.html"
 	}
 	let path = "web" + file
-	if !fs.Exists(path) || fs.IsDirectory(path) {
+	if !fs.Exists(path) || fs.IsDir(path) {
 		return http.Response.NotFound("File not found")
 	}
 	let body = match fs.ReadText(path) {
