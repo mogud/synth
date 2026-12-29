@@ -3,7 +3,7 @@
 @file:Unsafe
 
 import core.ffi
-import std.alloc
+import core.alloc
 import src.audio
 import src.studio as st
 
@@ -48,7 +48,9 @@ fun Poll(host: ^Host, join: Bool) {
 	if let .Some(job) = host.job {
 		if host.thread != 0 {
 			let timeout = if join { 0xffffffffu32 } else { 0u32 }
-			if waitFor(host.thread, timeout) != 0 { return }
+			if waitFor(host.thread, timeout) != 0 {
+				return
+			}
 			_ = closeHandle(host.thread)
 			host.thread = 0
 		}

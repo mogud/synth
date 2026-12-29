@@ -2,7 +2,7 @@
 @file:When(BuildTarget.OS == .Windows)
 @file:Unsafe
 
-import std.alloc
+import core.alloc
 import src.graphics as gfx
 import src.studio as st
 import src.model
@@ -81,7 +81,9 @@ fun Write(path: *U16, data: *U8, size: U32) -> Bool {
 		tmp[i] = path[i]
 		i += 1
 	}
-	if i == 0 || i >= 2047 { return false }
+	if i == 0 || i >= 2047 {
+		return false
+	}
 	tmp[i] = 46
 	var nonce = ticks() * 65536 + processId() as I64
 	for j in 0..17 {
@@ -89,21 +91,29 @@ fun Write(path: *U16, data: *U8, size: U32) -> Bool {
 		nonce = nonce / 10
 	}
 	let f = openFile(tmp.AsPtr(), 0x40000000, 0, 0, 1, 0x80, 0)
-	if f == -1 { return false }
+	if f == -1 {
+		return false
+	}
 	var n = 0u32
 	let ok = writeFile(f, data, size, &n, 0) != 0 && n == size && flushFile(f) != 0
 	_ = closeHandle(f)
-	if ok && replaceFile(tmp.AsPtr(), path, 9) != 0 { return true }
+	if ok && replaceFile(tmp.AsPtr(), path, 9) != 0 {
+		return true
+	}
 	_ = removeTemp(tmp.AsPtr())
 	false
 }
 
 fun Read(s: ^st.Session, path: *U16) -> Bool {
 	let f = openFile(path, 0x80000000, 1, 0, 3, 0x80, 0)
-	if f == -1 { return false }
+	if f == -1 {
+		return false
+	}
 	var size = 0
 	var n = 0u32
-	let ok = fileSize(f, &size) != 0 && size == model.BYTES as I64 && readFile(f, s.staging.data as *U8, model.BYTES as U32, &n, 0) != 0 && n == model.BYTES as U32
+	let ok = fileSize(f, &size) != 0 && size == model.BYTES as I64 &&
+		readFile(f, s.staging.data as *U8, model.BYTES as U32, &n, 0) != 0 &&
+		n == model.BYTES as U32
 	_ = closeHandle(f)
 	ok && st.Import(s)
 }
@@ -111,21 +121,41 @@ fun Read(s: ^st.Session, path: *U16) -> Bool {
 fun Choose(hwnd: I64, op: I32, path: *U16) -> I32 {
 	let wave = op == st.BOUNCE
 	let loading = op == st.OPEN_FILE
-	var title: Array[U16, 64] = Array.Zero()
-	var ext: Array[U16, 12] = Array.Zero()
-	var filter: Array[U16, 96] = Array.Zero()
-	let n = gfx.Wide(if wave { "WAV 音频 (*.wav)" } else { "Lin Synth 工程 (*.synth)" }, filter.AsPtr(), 96)
+	let title: Array[U16, 64] = Array.Zero()
+	let ext: Array[U16, 12] = Array.Zero()
+	let filter: Array[U16, 96] = Array.Zero()
+	let n = gfx.Wide(
+		if wave {
+			"WAV 音频 (*.wav)"
+		} else {
+			"Lin Synth 工程 (*.synth)"
+		},
+		filter.AsPtr(),
+		96,
+	)
 	_ = gfx.Wide(if wave { "*.wav" } else { "*.synth" }, filter.AsPtr() + (n as I64 + 1), 24)
 	_ = gfx.Wide(if wave { "wav" } else { "synth" }, ext.AsPtr(), 12)
-	_ = gfx.Wide(if wave {
-		"导出 WAV"
-	} else if loading {
-		"打开工程"
-	} else {
-		"保存工程"
-	}, title.AsPtr(), 64)
+	_ = gfx.Wide(
+		if wave {
+			"导出 WAV"
+		} else if loading {
+			"打开工程"
+		} else {
+			"保存工程"
+		},
+		title.AsPtr(),
+		64,
+	)
 	if !loading {
-		_ = gfx.Wide(if wave { "Lin-Synth.wav" } else { "Lin-Synth.synth" }, path, 2048)
+		_ = gfx.Wide(
+			if wave {
+				"Lin-Synth.wav"
+			} else {
+				"Lin-Synth.synth"
+			},
+			path,
+			2048,
+		)
 	}
 	let info = SaveDialog{
 		size: SizeOf[SaveDialog]() as U32
@@ -135,15 +165,21 @@ fun Choose(hwnd: I64, op: I32, path: *U16) -> I32 {
 		filter: filter.AsPtr()
 		title: title.AsPtr()
 		ext: ext.AsPtr()
-		flags: if loading { 0x0008180cu32 } else { 0x0008080au32 }
+		flags: if loading {
+			0x0008180cu32
+		} else {
+			0x0008080au32
+		}
 	}
-	let picked = if loading { openDialog(&info) } else { saveDialog(&info) }
-	if picked != 0 { return 1 }
-	if dialogError() != 0 {
-		-1
+	let picked = if loading {
+		openDialog(&info)
 	} else {
-		0
+		saveDialog(&info)
 	}
+	if picked != 0 {
+		return 1
+	}
+	if dialogError() != 0 { -1 } else { 0 }
 }
 
 fun FileCommand(hwnd: I64, host: ^Host, op: I32, repeats: I32) {

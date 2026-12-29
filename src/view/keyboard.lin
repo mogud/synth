@@ -13,7 +13,11 @@ fun Octave(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 
 fun Keycap(c: gfx.Canvas, s: ^st.Session, r: model.Box, key: I32, base: I32, black: Bool) {
 	let over = st.Zone(s, r, st.KEY, key)
-	let playing = if key >= 36 && key <= 95 { s.meter[12 + key - 36] as I32 } else { 0 }
+	let playing = if key >= 36 && key <= 95 {
+		s.meter[12 + key - 36] as I32
+	} else {
+		0
+	}
 	let pressed = s.held[key] > 0
 	let down = playing > 0 || pressed
 	let color = if pressed {
@@ -41,7 +45,11 @@ fun Keycap(c: gfx.Canvas, s: ^st.Session, r: model.Box, key: I32, base: I32, bla
 		c.Line(face.x + 2.0, face.Bottom() - 1.5, face.Right() - 2.0, face.Bottom() - 1.5, 0xffffff, 0.15, 1.0)
 		Middle(c, R(face.x, face.Bottom() - 23.0, face.w, 20.0), label, 11, 600, if down { WELL } else { 0xc3cdd7 })
 	} else {
-		c.Fill(r, 4.0, if down { model.Mix(WELL, color, 0.68) } else { 0x747f88 })
+		c.Fill(r, 4.0, if down {
+			model.Mix(WELL, color, 0.68)
+		} else {
+			0x747f88
+		})
 		let face = R(r.x, r.y, r.w, r.h - 5.0 + dy)
 		let a = if down {
 			model.Mix(color, WELL, 0.47)
@@ -79,7 +87,11 @@ fun Keys(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 	let whites = if s.compact { 12.0 } else { 21.0 }
 	let w = a.w / whites
 	let base = (s.octave + 1) * 12
-	let first = if s.compact || base == 36 { base } else { base - 12 }
+	let first = if s.compact || base == 36 {
+		base
+	} else {
+		base - 12
+	}
 	for pass in 0..2 {
 		var j = 0
 		for i in 0..count as I64 {
@@ -114,6 +126,17 @@ fun Keyboard(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 	Text(c, R(x, r.y + 42.0, 193.0, 23.0), "A … ] 演奏    ·    1 – 4 鼓点", 12, 500, DIM)
 	Octave(c, s, R(x, r.y + 76.0, 112.0, 35.0))
 	Text(c, R(x + 126.0, r.y + 76.0, 76.0, 35.0), "Z / X 八度", 12, 500, SOFT)
-	Text(c, R(x, r.y + 119.0, 206.0, 25.0), if s.recording { "录入中   ·   R 结束录入" } else { "空格 播放     R 录入     Esc 停止" }, 12, 500, if s.recording { RED } else { DIM })
+	Text(
+		c,
+		R(x, r.y + 119.0, 206.0, 25.0),
+		if s.recording {
+			"录入中   ·   R 结束录入"
+		} else {
+			"空格 播放     R 录入     Esc 停止"
+		},
+		12,
+		500,
+		if s.recording { RED } else { DIM },
+	)
 	Keys(c, s, R(r.x + 243.0, r.y + 12.0, r.w - 256.0, r.h - 24.0))
 }

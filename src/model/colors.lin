@@ -9,13 +9,13 @@ internal struct Ramp {
 }
 
 internal fun Mix(a: I64, b: I64, t: F64) -> I64 {
-	let r = (a >> 16 & 255) as F64
-	let g = (a >> 8 & 255) as F64
+	let r = ((a >> 16) & 255) as F64
+	let g = ((a >> 8) & 255) as F64
 	let blue = (a & 255) as F64
-	let red = r + ((b >> 16 & 255) as F64 - r) * t
-	let green = g + ((b >> 8 & 255) as F64 - g) * t
+	let red = r + (((b >> 16) & 255) as F64 - r) * t
+	let green = g + (((b >> 8) & 255) as F64 - g) * t
 	let last = blue + ((b & 255) as F64 - blue) * t
-	red as I64 << 16 | green as I64 << 8 | last as I64
+	((red as I64) << 16) | ((green as I64) << 8) | (last as I64)
 }
 
 internal fun Blend(a: I64, b: I64) -> Ramp {

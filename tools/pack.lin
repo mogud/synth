@@ -23,7 +23,7 @@ const TARGET: String = "dist/LinSynth.exe"
 
 fun Word(bytes: List[U8], value: I64) {
 	bytes.Push((value & 255) as U8)
-	bytes.Push((value >> 8 & 255) as U8)
+	bytes.Push(((value >> 8) & 255) as U8)
 }
 
 fun Dword(bytes: List[U8], value: I64) {
@@ -41,7 +41,7 @@ fun Wide(dst: *U16, s: String) -> I64 {
 }
 
 fun Text(bytes: List[U8], s: String) -> I64 {
-	var raw: Array[U16, 256] = Array.Zero()
+	let raw: Array[U16, 256] = Array.Zero()
 	let n = Wide(raw.AsPtr(), s)
 	for i in 0..n + 1 {
 		Word(bytes, raw[i] as I64)
@@ -51,7 +51,7 @@ fun Text(bytes: List[U8], s: String) -> I64 {
 
 fun Size(bytes: List[U8], pos: I64, n: I64) {
 	bytes[pos] = (n & 255) as U8
-	bytes[pos + 1] = (n >> 8 & 255) as U8
+	bytes[pos + 1] = ((n >> 8) & 255) as U8
 }
 
 fun Pad(bytes: List[U8]) {
@@ -85,14 +85,18 @@ fun Info(bytes: List[U8], name: String, value: String) {
 fun Metadata(version: String) -> List[U8] {
 	let blob: List[U8] = []
 	let parts = version.Split(".")
-	if parts.Len() != 3 { return blob }
+	if parts.Len() != 3 {
+		return blob
+	}
 	let values: List[I64] = []
 	for part in parts {
 		if let .Some(n) = I64.Parse(part) {
 			values.Push(n)
 		}
 	}
-	if values.Len() != 3 { return blob }
+	if values.Len() != 3 {
+		return blob
+	}
 	let start = Start(blob, "VS_VERSION_INFO", 52, 0)
 	Dword(blob, 0xfeef04bd)
 	Dword(blob, 0x10000)
@@ -126,7 +130,9 @@ fun Metadata(version: String) -> List[U8] {
 }
 
 fun PushBlob(handle: I64, kind: I64, bytes: List[U8]) -> Bool {
-	if bytes.Len() == 0 { return false }
+	if bytes.Len() == 0 {
+		return false
+	}
 	fixed (bytes) {
 		return put(handle, kind, 1, 2052, bytes.AsPtr(), bytes.Len() as U32) != 0
 	}
@@ -140,15 +146,19 @@ fun Resources(h: I64, version: String) -> Bool {
 	Word(group, icons.Len())
 	for i in 0..icons.Len() {
 		let size = icons[i]
-		let data = match fs.ReadText(".lin/tmp/app" + I64ToString(size) + ".png") {
+		let data = match fs.ReadText(".lin/tmp/app" + size.ToString() + ".png") {
 			.Ok(content) => content
 			.Err(_) => {
 				return false
 			}
 		}
-		if data.Len() < 32 { return false }
+		if data.Len() < 32 {
+			return false
+		}
 		fixed (data) {
-			if put(h, 3, i + 1, 2052, data.AsPtr(), data.Len() as U32) == 0 { return false }
+			if put(h, 3, i + 1, 2052, data.AsPtr(), data.Len() as U32) == 0 {
+				return false
+			}
 		}
 		let side = size % 256
 		Word(group, side * 257)
@@ -168,7 +178,9 @@ fun GUI() -> Bool {
 			return false
 		}
 	}
-	if data.Len() < 1024 || data.Slice(0, 2) != "MZ" { return false }
+	if data.Len() < 1024 || data.Slice(0, 2) != "MZ" {
+		return false
+	}
 	let pe = data.ByteAt(60) as I64 + data.ByteAt(61) as I64 * 256
 	let mark = pe + 24 + 68
 	if mark >= data.Len() || data.Slice(pe, pe + 2) != "PE" || data.ByteAt(mark) != 3 {
@@ -187,7 +199,9 @@ fun GUI() -> Bool {
 fun MakeIcons() -> Bool {
 	let dev = gfx.OpenDevice()
 	defer dev.Dispose()
-	if !dev.Ready() { return false }
+	if !dev.Ready() {
+		return false
+	}
 	let sizes: Array[I64, 4] = [16, 32, 64, 256]
 	let bars: Array[F64, 7] = [8.0, 24.0, 40.0, 20.0, 32.0, 16.0, 6.0]
 	for i in 0..4 {
@@ -205,9 +219,11 @@ fun MakeIcons() -> Bool {
 			let h = bars[j]
 			c.Fill(model.Rect(5.5 + j as F64 * 8.0, 29.5 - h * 0.5, 5.0, h + 5.0), 2.5, 0x74e4c2)
 		}
-		let ok = c.End() >= 0 && img.Save(".lin/tmp/app" + I64ToString(side) + ".png")
+		let ok = c.End() >= 0 && img.Save(".lin/tmp/app" + side.ToString() + ".png")
 		img.Dispose()
-		if !ok { return false }
+		if !ok {
+			return false
+		}
 	}
 	true
 }
@@ -235,12 +251,16 @@ pub fun Main() -> I64 {
 		Println("Cannot prepare dist/LinSynth.exe")
 		return 2
 	}
-	var path: Array[U16, 256] = Array.Zero()
+	let path: Array[U16, 256] = Array.Zero()
 	_ = Wide(path.AsPtr(), TARGET)
 	let h = begin(path.AsPtr(), 0)
-	if h == 0 { return 3 }
+	if h == 0 {
+		return 3
+	}
 	let ok = Resources(h, version)
-	if finish(h, if ok { 0 } else { 1 }) == 0 || !ok { return 4 }
+	if finish(h, if ok { 0 } else { 1 }) == 0 || !ok {
+		return 4
+	}
 	Println("LinSynth " + version + " for Windows x64")
 	0
 }

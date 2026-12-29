@@ -41,7 +41,9 @@ fun PasteBar(dst: model.Song, track: I32, bar: I32, src: model.Song, other: I32,
 }
 
 internal fun SwapBars(s: ^Session, from: I32, to: I32) {
-	if from == to || from / 4 == 3 != (to / 4 == 3) { return }
+	if from == to || from / 4 == 3 != (to / 4 == 3) {
+		return
+	}
 	s.before.CopyFrom(s.song)
 	PasteBar(s.song, to / 4, to % 4, s.before, from / 4, from % 4)
 	PasteBar(s.song, from / 4, from % 4, s.before, to / 4, to % 4)

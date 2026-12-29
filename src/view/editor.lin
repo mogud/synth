@@ -9,7 +9,11 @@ fun Tabs(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 	let y = r.y + 6.0
 	for i in 0..4 {
 		let active = s.tab == i as I32
-		let w = if s.compact { (r.w - 18.0) * 0.25 } else { widths[i] }
+		let w = if s.compact {
+			(r.w - 18.0) * 0.25
+		} else {
+			widths[i]
+		}
 		let b = R(x, y, w, 37.0)
 		let over = st.Zone(s, b, st.TAB, i as I32)
 		if over {
@@ -48,8 +52,24 @@ fun EditorControls(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 	let right = r.Right() - 15.0
 	if s.tab == st.DESIGN {
 		if !s.compact {
-			Right(c, R(r.x + 355.0, y, r.w - 456.0, 28.0), "边弹边调  ·  切换预置会重新载入该音色的参数", 12, 500, DIM)
-			Chip(c, s, R(right - 70.0, y, 70.0, 28.0), "重置", st.PRESET, s.song.Read(s.melody, model.PATCH), false, color)
+			Right(
+				c,
+				R(r.x + 355.0, y, r.w - 456.0, 28.0),
+				"边弹边调  ·  切换预置会重新载入该音色的参数",
+				12,
+				500,
+				DIM,
+			)
+			Chip(
+				c,
+				s,
+				R(right - 70.0, y, 70.0, 28.0),
+				"重置",
+				st.PRESET,
+				s.song.Read(s.melody, model.PATCH),
+				false,
+				color,
+			)
 		}
 		return
 	}
@@ -85,7 +105,10 @@ fun Ruler(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 	for i in 0..(n / 4) as I64 {
 		let x = r.x + i as F64 * w * 4.0
 		let beat = s.offset / 4 + i as I32
-		let names: Array[String, 16] = ["1.1", "1.2", "1.3", "1.4", "2.1", "2.2", "2.3", "2.4", "3.1", "3.2", "3.3", "3.4", "4.1", "4.2", "4.3", "4.4"]
+		let names: Array[String, 16] = [
+			"1.1", "1.2", "1.3", "1.4", "2.1", "2.2", "2.3", "2.4", "3.1", "3.2", "3.3", "3.4",
+			"4.1", "4.2", "4.3", "4.4",
+		]
 		let color = if beat == s.step / 4 && s.playing {
 			GOLD
 		} else if beat % 4 == 0 {
@@ -102,7 +125,9 @@ fun Ruler(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 
 fun Playhead(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 	let step = s.step - s.offset
-	if step < 0 || step >= st.Visible(s) || !s.playing && s.step == 0 { return }
+	if step < 0 || step >= st.Visible(s) || (!s.playing && s.step == 0) {
+		return
+	}
 	let x = r.x + (step as F64 + s.fraction) * r.w / st.Visible(s) as F64
 	c.Line(x, r.y - 6.0, x, r.Bottom(), GOLD, 0.93, 1.7)
 	c.Tint(R(x - 2.8, r.y, 5.6, r.h), 0.0, GOLD, 0.12)
@@ -113,7 +138,18 @@ fun Foot(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 	let y = r.Bottom() - 36.0
 	let x = r.x + 14.0
 	if s.tab == st.ARRANGE {
-		Text(c, R(x, y, r.w - 28.0, 31.0), if s.compact { "选中小节后可复制、粘贴，拖动两个小节来交换。" } else { "点击选中小节    ·    拖动交换片段    ·    Ctrl + C 复制    ·    Ctrl + V 粘贴    ·    鼓机片段只在鼓轨间移动" }, 12, 500, DIM)
+		Text(
+			c,
+			R(x, y, r.w - 28.0, 31.0),
+			if s.compact {
+				"选中小节后可复制、粘贴，拖动两个小节来交换。"
+			} else {
+				"点击选中小节    ·    拖动交换片段    ·    Ctrl + C 复制    ·    Ctrl + V 粘贴    ·    鼓机片段只在鼓轨间移动"
+			},
+			12,
+			500,
+			DIM,
+		)
 		return
 	}
 	if s.tab == st.ROLL {
@@ -121,7 +157,14 @@ fun Foot(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 		Middle(c, R(x + 28.0, y, 45.0, 29.0), "音高", 12, 600, SOFT)
 		Arrow(c, s, R(x + 74.0, y, 27.0, 29.0), st.TRANSPOSE, 5, 2)
 		if !s.compact {
-			Text(c, R(x + 124.0, y, r.w - 263.0, 29.0), "拖动绘制或移动    ·    拖右边调整时值    ·    右键擦除    ·    滚轮查看高低音", 12, 500, DIM)
+			Text(
+				c,
+				R(x + 124.0, y, r.w - 263.0, 29.0),
+				"拖动绘制或移动    ·    拖右边调整时值    ·    右键擦除    ·    滚轮查看高低音",
+				12,
+				500,
+				DIM,
+			)
 		} else {
 			Text(c, R(x + 111.0, y, 175.0, 29.0), "拖动画音符或调整时值", 12, 500, DIM)
 		}
@@ -131,7 +174,18 @@ fun Foot(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 			Right(c, R(r.Right() - 93.0, y, 76.0, 29.0), "1 / 16", 12, 600, DIM)
 		}
 	} else {
-		Text(c, R(x, y, r.w - 75.0, 29.0), if s.compact { "点击切换鼓点，横向拖动连续绘制" } else { "点击切换鼓点    ·    拖动连续绘制或擦除    ·    按 1 – 4 试听鼓组" }, 12, 500, DIM)
+		Text(
+			c,
+			R(x, y, r.w - 75.0, 29.0),
+			if s.compact {
+				"点击切换鼓点，横向拖动连续绘制"
+			} else {
+				"点击切换鼓点    ·    拖动连续绘制或擦除    ·    按 1 – 4 试听鼓组"
+			},
+			12,
+			500,
+			DIM,
+		)
 		Right(c, R(r.Right() - 93.0, y, 76.0, 29.0), "1 / 16", 12, 600, DIM)
 	}
 }

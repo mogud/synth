@@ -9,7 +9,9 @@ fun At(s: ^Session, n: I32) -> model.Song {
 
 fun Equal(a: model.Song, b: model.Song) -> Bool {
 	for i in 4..model.WORDS as I64 {
-		if a.data[i] != b.data[i] { return false }
+		if a.data[i] != b.data[i] {
+			return false
+		}
 	}
 	true
 }
@@ -40,7 +42,9 @@ internal fun Changed(s: ^Session) {
 }
 
 internal fun Commit(s: ^Session) {
-	if Equal(s.song, At(s, s.index)) { return }
+	if Equal(s.song, At(s, s.index)) {
+		return
+	}
 	s.index += 1
 	s.end = s.index
 	if s.index - s.start >= HISTORY {
@@ -53,10 +57,14 @@ internal fun Commit(s: ^Session) {
 internal fun Undo(s: ^Session, redo: Bool) {
 	FinishTakes(s)
 	if redo {
-		if !CanRedo(s) { return }
+		if !CanRedo(s) {
+			return
+		}
 		s.index += 1
 	} else {
-		if !CanUndo(s) { return }
+		if !CanUndo(s) {
+			return
+		}
 		s.index -= 1
 	}
 	s.song.CopyFrom(At(s, s.index))

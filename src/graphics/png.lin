@@ -47,30 +47,44 @@ def Image {
 	}
 
 	internal fun Save(self, name: String) -> Bool {
-		var path: Array[U16, 1024] = Array.Zero()
-		if Wide(name, path.AsPtr(), 1024) <= 0 { return false }
+		let path: Array[U16, 1024] = Array.Zero()
+		if Wide(name, path.AsPtr(), 1024) <= 0 {
+			return false
+		}
 		self.SavePath(path.AsPtr())
 	}
 
 	internal fun SavePath(self, path: *U16) -> Bool {
-		if self.bitmap == 0 { return false }
+		if self.bitmap == 0 {
+			return false
+		}
 		let png: Array[U32, 4] = [0x1b7cfaf4, 0x473c713f, 0x3761cdbb, 0xafae5f42]
-		var fmt: Array[U32, 4] = [0x6fddc324, 0x4bfe4e03, 0x773d85b1, 0x0fc98d76]
+		let fmt: Array[U32, 4] = [0x6fddc324, 0x4bfe4e03, 0x773d85b1, 0x0fc98d76]
 		var stream: I64 = 0
 		var encoder: I64 = 0
 		var frame: I64 = 0
 		let newStream = Method(self.wic, 14) as ffi.CFunc[(I64, *I64) -> I32]
-		if newStream.Call(self.wic, &stream) < 0 { return false }
+		if newStream.Call(self.wic, &stream) < 0 {
+			return false
+		}
 		defer Release(stream)
 		let open = Method(stream, 15) as ffi.CFunc[(I64, *U16, U32) -> I32]
-		if open.Call(stream, path, 0x40000000) < 0 { return false }
+		if open.Call(stream, path, 0x40000000) < 0 {
+			return false
+		}
 		let newEncoder = Method(self.wic, 8) as ffi.CFunc[(I64, *U32, I64, *I64) -> I32]
-		if newEncoder.Call(self.wic, png.AsPtr(), 0, &encoder) < 0 { return false }
+		if newEncoder.Call(self.wic, png.AsPtr(), 0, &encoder) < 0 {
+			return false
+		}
 		defer Release(encoder)
 		let init = Method(encoder, 3) as ffi.CFunc[(I64, I64, I32) -> I32]
-		if init.Call(encoder, stream, 2) < 0 { return false }
+		if init.Call(encoder, stream, 2) < 0 {
+			return false
+		}
 		let newFrame = Method(encoder, 10) as ffi.CFunc[(I64, *I64, I64) -> I32]
-		if newFrame.Call(encoder, &frame, 0) < 0 { return false }
+		if newFrame.Call(encoder, &frame, 0) < 0 {
+			return false
+		}
 		defer Release(frame)
 		let start = Method(frame, 3) as ffi.CFunc[(I64, I64) -> I32]
 		let size = Method(frame, 4) as ffi.CFunc[(I64, U32, U32) -> I32]
@@ -78,11 +92,21 @@ def Image {
 		let write = Method(frame, 11) as ffi.CFunc[(I64, I64, I64) -> I32]
 		let closeFrame = Method(frame, 12) as ffi.CFunc[(I64) -> I32]
 		let commit = Method(encoder, 11) as ffi.CFunc[(I64) -> I32]
-		if start.Call(frame, 0) < 0 { return false }
-		if size.Call(frame, self.w as U32, self.h as U32) < 0 { return false }
-		if format.Call(frame, fmt.AsPtr()) < 0 { return false }
-		if write.Call(frame, self.bitmap, 0) < 0 { return false }
-		if closeFrame.Call(frame) < 0 { return false }
+		if start.Call(frame, 0) < 0 {
+			return false
+		}
+		if size.Call(frame, self.w as U32, self.h as U32) < 0 {
+			return false
+		}
+		if format.Call(frame, fmt.AsPtr()) < 0 {
+			return false
+		}
+		if write.Call(frame, self.bitmap, 0) < 0 {
+			return false
+		}
+		if closeFrame.Call(frame) < 0 {
+			return false
+		}
 		commit.Call(encoder) >= 0
 	}
 }

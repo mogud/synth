@@ -1,7 +1,7 @@
 //! .synth v1 使用定长小端 32 位字。相同布局也用于撤销快照和音频线程的只读副本。
 @file:Unsafe
 
-import std.alloc
+import core.alloc
 
 internal const STEPS: I32 = 64
 internal const LOW: I32 = 36
@@ -60,9 +60,15 @@ internal fun Param(track: I32, field: I32) -> I32 {
 }
 
 internal fun Minimum(id: I32) -> I32 {
-	if id == TEMPO { return 60 }
-	if id == BARS { return 1 }
-	if id < 8 { return 0 }
+	if id == TEMPO {
+		return 60
+	}
+	if id == BARS {
+		return 1
+	}
+	if id < 8 {
+		return 0
+	}
 	match (id - 8) % 16 {
 		1 => -100
 		8 => -50
@@ -74,10 +80,18 @@ internal fun Minimum(id: I32) -> I32 {
 }
 
 internal fun Maximum(id: I32) -> I32 {
-	if id == TEMPO { return 180 }
-	if id == BARS { return 4 }
-	if id == SONG { return 3 }
-	if id < 8 { return 100 }
+	if id == TEMPO {
+		return 180
+	}
+	if id == BARS {
+		return 4
+	}
+	if id == SONG {
+		return 3
+	}
+	if id < 8 {
+		return 100
+	}
 	match (id - 8) % 16 {
 		2 => 1
 		3 => 1
@@ -94,11 +108,7 @@ internal fun Maximum(id: I32) -> I32 {
 
 @NoGC
 internal fun Rows(track: I32) -> I32 {
-	if track == DRUMS {
-		4
-	} else {
-		60
-	}
+	if track == DRUMS { 4 } else { 60 }
 }
 
 @NoGC
@@ -146,10 +156,16 @@ def Song {
 	}
 
 	internal fun Audible(self, track: I32) -> Bool {
-		if self.Read(track, MUTE) != 0 { return false }
-		if self.Read(track, SOLO) != 0 { return true }
+		if self.Read(track, MUTE) != 0 {
+			return false
+		}
+		if self.Read(track, SOLO) != 0 {
+			return true
+		}
 		for i in 0..4 {
-			if self.Read(i as I32, SOLO) != 0 { return false }
+			if self.Read(i as I32, SOLO) != 0 {
+				return false
+			}
 		}
 		true
 	}
@@ -158,16 +174,22 @@ def Song {
 
 	@NoGC
 	internal fun Note(self, track: I32, row: I32, step: I32) -> I32 {
-		if !InGrid(track, row, step) { return 0 }
+		if !InGrid(track, row, step) {
+			return 0
+		}
 		self.data[Cell(track, row, step)]
 	}
 
 	internal fun Start(self, track: I32, row: I32, step: I32) -> I32 {
-		if !InGrid(track, row, step) { return -1 }
+		if !InGrid(track, row, step) {
+			return -1
+		}
 		var at = step
 		for at >= 0 {
 			let n = self.Note(track, row, at)
-			if n > 0 { return if at + (n & 255) > step { at } else { -1 } }
+			if n > 0 {
+				return if at + (n & 255) > step { at } else { -1 }
+			}
 			at -= 1
 		}
 		-1
@@ -180,12 +202,18 @@ def Song {
 	}
 
 	internal fun Put(self, track: I32, row: I32, step: I32, length: I32, velocity: I32) {
-		if !InGrid(track, row, step) { return }
-		let len: I32 = if track == DRUMS { 1 } else { Limit(length, 1, STEPS - step) }
+		if !InGrid(track, row, step) {
+			return
+		}
+		let len: I32 = if track == DRUMS {
+			1
+		} else {
+			Limit(length, 1, STEPS - step)
+		}
 		let prev = self.Start(track, row, step)
 		if prev >= 0 && prev < step {
 			let id = Cell(track, row, prev)
-			self.data[id] = self.data[id] & 0xff00 | step - prev
+			self.data[id] = (self.data[id] & 0xff00) | step - prev
 		}
 		var i = step + 1
 		for i < step + len {
@@ -196,7 +224,9 @@ def Song {
 	}
 
 	internal fun Clear(self, track: I32) {
-		if track < 0 || track >= TRACKS { return }
+		if track < 0 || track >= TRACKS {
+			return
+		}
 		let base = Cell(track, 0, 0)
 		for i in 0..(Rows(track) * STEPS) as I64 {
 			self.data[base as I64 + i] = 0
@@ -212,7 +242,7 @@ def Song {
 			a = (a + bytes[i] as I32) % 65521
 			b = (b + a) % 65521
 		}
-		b << 16 | a
+		(b << 16) | a
 	}
 
 	internal fun Seal(self) {
@@ -228,7 +258,9 @@ def Song {
 		}
 		var id = 4i32
 		for id < GRID {
-			if self.data[id] < Minimum(id) || self.data[id] > Maximum(id) { return false }
+			if self.data[id] < Minimum(id) || self.data[id] > Maximum(id) {
+				return false
+			}
 			id += 1
 		}
 		for t in 0..4 {
@@ -238,9 +270,12 @@ def Song {
 				for i in 0..64 {
 					let step = i as I32
 					let n = self.Note(track, row as I32, step)
-					if n == 0 { continue }
+					if n == 0 {
+						continue
+					}
 					let len = n & 255
-					if step < end || n < 256 || n >= 32768 || len == 0 || step + len > STEPS || track == DRUMS && len != 1 {
+					if step < end || n < 256 || n >= 32768 || len == 0 || step + len > STEPS ||
+							(track == DRUMS && len != 1) {
 						return false
 					}
 					end = step + len

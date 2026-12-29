@@ -53,7 +53,9 @@ internal fun SongName(index: I32) -> String {
 
 internal fun Preset(s: Song, track: I32, index: I32) {
 	let id = Limit(index, 0, 5)
-	if track < 0 || track >= TRACKS { return }
+	if track < 0 || track >= TRACKS {
+		return
+	}
 	// 波形 A/B，混合量，微调，ADSR（毫秒，延音为百分比），低通、共振和延迟发送。
 	let values: Array[I32, 11] = match id {
 		0 => [0, 4, 12, 4, 6, 820, 24, 490, 63, 9, 30]

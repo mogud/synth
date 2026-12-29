@@ -33,7 +33,7 @@ jobs:
       - name: Exercise the actual web app in headless Chrome
         run: |
           npm install --prefix .lin/qa --ignore-scripts --no-audit --no-fund playwright-core@1.66.0
-          .lin/bin/lin build tools/serve.lin -o .lin/bin/serve
+          "$(just --evaluate lin)" build tools/serve.lin -o .lin/bin/serve
           .lin/bin/serve 4176 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT

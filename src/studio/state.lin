@@ -1,7 +1,7 @@
 //! 两个宿主共用的编辑器状态。与平台的边界只有一次性命令、工程快照和仪表帧。
 @file:Unsafe
 
-import std.alloc
+import core.alloc
 import src.audio
 import src.model
 
@@ -152,19 +152,19 @@ internal fun New() -> ^Session {
 	}
 	// 只在启动时格式化。WASM 帧循环不会持续生成临时字符串。
 	for i in 0..128 {
-		s.names.Push(PitchName(i as I32) + I64ToString(i / 12 - 1))
+		s.names.Push(PitchName(i as I32) + (i / 12 - 1).ToString())
 	}
 	for i in 0..2501 {
-		s.digits.Push(I64ToString(i))
+		s.digits.Push(i.ToString())
 		if i <= 100 {
-			s.percentages.Push(I64ToString(i) + "%")
+			s.percentages.Push(i.ToString() + "%")
 		}
 		if i <= 2400 {
-			s.millis.Push(I64ToString(i) + " ms")
+			s.millis.Push(i.ToString() + " ms")
 		}
 	}
 	for i in 0..64 {
-		s.positions.Push("0" + I64ToString(i / 16 + 1) + " . " + I64ToString(i % 16 / 4 + 1) + " . " + I64ToString(i % 4 + 1))
+		s.positions.Push("0" + (i / 16 + 1).ToString() + " . " + (i % 16 / 4 + 1).ToString() + " . " + (i % 4 + 1).ToString())
 	}
 	model.Load(s.song, 0)
 	Begin(s)
@@ -186,7 +186,9 @@ internal fun Dispose(s: ^Session) {
 }
 
 internal fun Emit(s: ^Session, op: I32, track: I32, key: I32, strength: I32) {
-	if s.count >= 64 { return }
+	if s.count >= 64 {
+		return
+	}
 	let out = s.commands + s.count * 4
 	out[0] = op
 	out[1] = track
@@ -209,9 +211,5 @@ internal fun Visible(s: ^Session) -> I32 {
 }
 
 internal fun Rows(s: ^Session) -> I32 {
-	if s.compact {
-		14
-	} else {
-		17
-	}
+	if s.compact { 14 } else { 17 }
 }

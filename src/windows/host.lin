@@ -37,12 +37,12 @@ struct Host {
 unsafe var windowHost: ?^Host = .None
 
 fun CreateMainWindow(instance: I64, name: *U16, title: *U16) -> I64 {
-	var work: Array[I32, 4] = [0, 0, 1440, 900]
+	let work: Array[I32, 4] = [0, 0, 1440, 900]
 	_ = systemParameters(48, 0, work.AsPtr(), 0)
 	let sw = (work[2] - work[0]) as I64
 	let sh = (work[3] - work[1]) as I64
 	let dpi = systemDpi()
-	var frame: Array[I32, 4] = Array.Zero()
+	let frame: Array[I32, 4] = Array.Zero()
 	_ = adjustRect(frame.AsPtr(), STYLE, 0, 0, dpi)
 	let dw = (frame[2] - frame[0]) as I64
 	let dh = (frame[3] - frame[1]) as I64
@@ -57,7 +57,7 @@ fun CreateMainWindow(instance: I64, name: *U16, title: *U16) -> I64 {
 }
 
 fun Loop(hwnd: I64) -> I64 {
-	var procs: Array[U32, 2] = Array.Zero()
+	let procs: Array[U32, 2] = Array.Zero()
 	if consoleProcesses(procs.AsPtr(), 2) == 1 {
 		_ = freeConsole()
 	}
@@ -67,11 +67,15 @@ fun Loop(hwnd: I64) -> I64 {
 		_ = destroyWindow(hwnd)
 		return 3
 	}
-	var msg: Array[I64, 8] = Array.Zero()
+	let msg: Array[I64, 8] = Array.Zero()
 	for true {
 		let result = getMessage(msg.AsPtr(), 0, 0, 0)
-		if result < 0 { return 3 }
-		if result == 0 { return msg[2] }
+		if result < 0 {
+			return 3
+		}
+		if result == 0 {
+			return msg[2]
+		}
 		_ = translateMessage(msg.AsPtr())
 		_ = dispatchMessage(msg.AsPtr())
 	}
@@ -81,7 +85,9 @@ fun Loop(hwnd: I64) -> I64 {
 fun Layout(host: ^Host) {
 	let w = host.width as F64
 	let h = host.height as F64
-	if w < 1.0 || h < 1.0 { return }
+	if w < 1.0 || h < 1.0 {
+		return
+	}
 	let scale = math.Min(math.Min(w / 1264.0, h / 808.0), math.Max(1.0, math.Max(w / 1590.0, h / 980.0)))
 	let width = math.Min(1720.0, w / scale)
 	let height = math.Min(1070.0, h / scale)
@@ -97,7 +103,9 @@ fun DropTarget(host: ^Host) {
 }
 
 fun Paint(hwnd: I64, host: ^Host) -> Bool {
-	if host.width < 1 || host.height < 1 || isIconic(hwnd) != 0 { return false }
+	if host.width < 1 || host.height < 1 || isIconic(hwnd) != 0 {
+		return false
+	}
 	if !host.canvas.Valid() {
 		DropTarget(host)
 		host.canvas = host.dev.WindowCanvas(hwnd, host.width, host.height)
@@ -189,8 +197,8 @@ fun Animate(hwnd: I64, host: ^Host) {
 internal fun Run(dev: gfx.Device, s: ^st.Session, smoke: Bool, exercise: String, frames: I64) -> I64 {
 	_ = setAwareness(-4)
 	let instance = moduleHandle(0)
-	var name: Array[U16, 64] = Array.Zero()
-	var title: Array[U16, 128] = Array.Zero()
+	let name: Array[U16, 64] = Array.Zero()
+	let title: Array[U16, 128] = Array.Zero()
 	_ = gfx.Wide("Lin.Synth.Studio", name.AsPtr(), 64)
 	_ = gfx.Wide("Lin Synth   ·   音乐工作站", title.AsPtr(), 128)
 	let handler = ffi.CFunc.Of(WindowProc)
@@ -201,10 +209,12 @@ internal fun Run(dev: gfx.Device, s: ^st.Session, smoke: Bool, exercise: String,
 		cursor: loadCursor(0, 32512)
 		name: name.AsPtr()
 	}
-	if registerClass(&wc) == 0 { return 2 }
+	if registerClass(&wc) == 0 {
+		return 2
+	}
 	let hwnd = CreateMainWindow(instance, name.AsPtr(), title.AsPtr())
 	if hwnd == 0 {
-		Println("CreateWindowExW failed " + I64ToString(lastError() as I64))
+		Println("CreateWindowExW failed " + (lastError() as I64).ToString())
 		return 2
 	}
 	let caption: I32 = 0x00201b17
@@ -212,7 +222,7 @@ internal fun Run(dev: gfx.Device, s: ^st.Session, smoke: Bool, exercise: String,
 	_ = dwmSet(hwnd, 35, &caption, 4)
 	_ = dwmSet(hwnd, 36, &text, 4)
 	_ = ime(hwnd, 0)
-	var rect: Array[I32, 4] = Array.Zero()
+	let rect: Array[I32, 4] = Array.Zero()
 	_ = clientRect(hwnd, rect.AsPtr())
 	let driver = output.Open(smoke)
 	defer output.Close(driver)

@@ -122,7 +122,9 @@ fun Drum(v: *Voice) -> F64 {
 		v.a.p = Cycle(p + (173.0 + 63.0 * h) * dt)
 		return Sine(p) * (0.51 + 0.33 * h) + high * 0.49 + noise * 0.41
 	}
-	if v.key == 2 { return high * 0.43 }
+	if v.key == 2 {
+		return high * 0.43
+	}
 	v.a.p = Cycle(p + 483.0 * dt)
 	v.b.p = Cycle(v.b.p + 731.0 * dt)
 	(Sine(p) * 0.71 + Sine(v.b.p) * 0.41 + noise * 0.31 * h) * 0.81
@@ -132,7 +134,9 @@ fun Drum(v: *Voice) -> F64 {
 fun Voices(e: *Engine, count: I32) {
 	for j in 0..VOICES as I64 {
 		let v = e.voices + j
-		if v.gain <= 0.0 { continue }
+		if v.gain <= 0.0 {
+			continue
+		}
 		let dest = e.scratch + v.track * BLOCK
 		let c = e.channels + v.track
 		var i = 0i32

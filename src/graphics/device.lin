@@ -69,14 +69,34 @@ def Device {
 		if let .Some(found) = self.fonts.Get(key) {
 			return found
 		}
-		var family: Array[U16, 64] = Array.Zero()
-		var locale: Array[U16, 16] = Array.Zero()
-		_ = Wide(if size >= 24 { "Segoe UI" } else { "Microsoft YaHei UI" }, family.AsPtr(), 64)
+		let family: Array[U16, 64] = Array.Zero()
+		let locale: Array[U16, 16] = Array.Zero()
+		_ = Wide(
+			if size >= 24 {
+				"Segoe UI"
+			} else {
+				"Microsoft YaHei UI"
+			},
+			family.AsPtr(),
+			64,
+		)
 		_ = Wide("zh-CN", locale.AsPtr(), 16)
 		var format: I64 = 0
 		let create = Method(self.text, 15) as ffi.CFunc[(I64, *U16, I64, I32, I32, I32, F32, *U16, *I64) -> I32]
-		let result = create.Call(self.text, family.AsPtr(), 0, weight as I32, 0, 5, size as F32, locale.AsPtr(), &format)
-		if result < 0 || format == 0 { return 0 }
+		let result = create.Call(
+			self.text,
+			family.AsPtr(),
+			0,
+			weight as I32,
+			0,
+			5,
+			size as F32,
+			locale.AsPtr(),
+			&format,
+		)
+		if result < 0 || format == 0 {
+			return 0
+		}
 		let horizontal = Method(format, 3) as ffi.CFunc[(I64, I32) -> I32]
 		let vertical = Method(format, 4) as ffi.CFunc[(I64, I32) -> I32]
 		let wrap = Method(format, 5) as ffi.CFunc[(I64, I32) -> I32]

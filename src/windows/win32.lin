@@ -39,7 +39,20 @@ fun lastError() -> U32
 fun registerClass(info: *WindowClass) -> U16
 
 @Extern("CreateWindowExW", lib: "user32")
-fun createWindow(ex: I32, name: *U16, title: *U16, style: U32, x: I32, y: I32, w: I32, h: I32, parent: I64, menu: I64, instance: I64, param: I64) -> I64
+fun createWindow(
+	ex: I32,
+	name: *U16,
+	title: *U16,
+	style: U32,
+	x: I32,
+	y: I32,
+	w: I32,
+	h: I32,
+	parent: I64,
+	menu: I64,
+	instance: I64,
+	param: I64,
+) -> I64
 
 @Extern("DefWindowProcW", lib: "user32")
 fun defaultProc(hwnd: I64, msg: U32, wp: I64, lp: I64) -> I64

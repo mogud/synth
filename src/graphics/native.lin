@@ -32,7 +32,9 @@ fun Method(p: I64, i: I64) -> I64 {
 }
 
 fun Release(p: I64) {
-	if p == 0 { return }
+	if p == 0 {
+		return
+	}
 	let release = Method(p, 2) as ffi.CFunc[(I64) -> U32]
 	_ = release.Call(p)
 }
@@ -46,8 +48,8 @@ struct ColorF {
 }
 
 fun Color(rgb: I64, alpha: F64) -> ColorF {
-	let r = (rgb >> 16 & 255) as F64
-	let g = (rgb >> 8 & 255) as F64
+	let r = ((rgb >> 16) & 255) as F64
+	let g = ((rgb >> 8) & 255) as F64
 	let b = (rgb & 255) as F64
 	ColorF{
 		r: (r / 255.0) as F32

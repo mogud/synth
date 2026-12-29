@@ -91,8 +91,16 @@ fun Designer(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 	let tint = Color(t)
 	let compact = s.compact
 	let gap = if compact { 14.0 } else { 33.0 }
-	let width = if compact { (r.w - gap) * 0.5 } else { (r.w - 2.0 * gap) * 0.287 }
-	let centerW = if compact { width } else { r.w - 2.0 * width - 2.0 * gap }
+	let width = if compact {
+		(r.w - gap) * 0.5
+	} else {
+		(r.w - 2.0 * gap) * 0.287
+	}
+	let centerW = if compact {
+		width
+	} else {
+		r.w - 2.0 * width - 2.0 * gap
+	}
 	let h = if compact { 238.0 } else { r.h }
 	let x = r.x
 	let y = r.y

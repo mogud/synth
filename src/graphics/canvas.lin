@@ -72,7 +72,9 @@ def Canvas {
 	}
 
 	fun Paint(self, r: model.Box, radius: F64, brush: Brush) {
-		if r.w <= 0.0 || r.h <= 0.0 || brush.handle == 0 { return }
+		if r.w <= 0.0 || r.h <= 0.0 || brush.handle == 0 {
+			return
+		}
 		let rect = Bounds(r)
 		if radius > 0.0 {
 			let rr = RoundRect{ area: rect; rx: radius as F32; ry: radius as F32 }
@@ -110,10 +112,14 @@ def Canvas {
 	}
 
 	internal fun Text(self, r: model.Box, s: String, size: I64, weight: I64, align: I64, rgb: I64) {
-		if s.Len() == 0 { return }
+		if s.Len() == 0 {
+			return
+		}
 		let format = self.dev.Font(size, weight, align)
-		if format == 0 { return }
-		var buf: Array[U16, 512] = Array.Zero()
+		if format == 0 {
+			return
+		}
+		let buf: Array[U16, 512] = Array.Zero()
 		let n = Wide(s, buf.AsPtr(), 512)
 		let area = Bounds(r)
 		let draw = Method(self.rt, 27) as ffi.CFunc[(I64, *U16, U32, I64, *RectF, I64, I32, I32) -> Unit]

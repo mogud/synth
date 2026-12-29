@@ -24,16 +24,16 @@ fun Cycle(p: F64) -> F64 {
 
 @NoGC
 fun Mag(v: F64) -> F64 {
-	if v < 0.0 {
-		-v
-	} else {
-		v
-	}
+	if v < 0.0 { -v } else { v }
 }
 
 @NoGC
 fun Sine(phase: F64) -> F64 {
-	let x = if phase < 0.5 { phase * 2.0 } else { phase * 2.0 - 2.0 }
+	let x = if phase < 0.5 {
+		phase * 2.0
+	} else {
+		phase * 2.0 - 2.0
+	}
 	let y = 4.0 * x * (1.0 - Mag(x))
 	y * (0.775 + 0.225 * Mag(y))
 }

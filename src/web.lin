@@ -50,7 +50,9 @@ pub fun Read(id: I32) -> I32 {
 @Export("Region")
 pub fun Region(index: I32, field: I32) -> F64 {
 	if let .Some(s) = live {
-		if index < 0 || index >= s.zones { return -1.0 }
+		if index < 0 || index >= s.zones {
+			return -1.0
+		}
 		let r = s.regions[index]
 		return match field {
 			0 => r.action as F64
@@ -123,7 +125,8 @@ pub fun Continuous(x: F64, y: F64) -> I32 {
 		let index = st.Hit(s, x, y)
 		if index >= 0 {
 			let id = s.regions[index].action
-			return (id == st.KEY || id == st.PAD || id == st.PIANO || id == st.DRUM_GRID || id == st.ADJUST || id == st.DRAG_VALUE || id == st.VELOCITY || id == st.CLIP) as I32
+			return (id == st.KEY || id == st.PAD || id == st.PIANO || id == st.DRUM_GRID ||
+				id == st.ADJUST || id == st.DRAG_VALUE || id == st.VELOCITY || id == st.CLIP) as I32
 		}
 	}
 	0

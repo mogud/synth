@@ -14,14 +14,22 @@ pub fun Main() -> I64 {
 		.Err(_) => return 11
 	}
 	for wire in [explicit, auto] {
-		if wire.Split("Content-Length:").Len() != 2 { return 1 }
-		if !wire.Contains("Content-Length: 3\r\n") { return 2 }
-		if !wire.EndsWith("\r\n\r\n") { return 3 }
+		if wire.Split("Content-Length:").Len() != 2 {
+			return 1
+		}
+		if !wire.Contains("Content-Length: 3\r\n") {
+			return 2
+		}
+		if !wire.EndsWith("\r\n\r\n") {
+			return 3
+		}
 	}
 	let empty = match http.Response.New(204, "No Content", "").Format() {
 		.Ok(w) => w
 		.Err(_) => return 12
 	}
-	if empty.Contains("Content-Length:") { return 4 }
+	if empty.Contains("Content-Length:") {
+		return 4
+	}
 	0
 }

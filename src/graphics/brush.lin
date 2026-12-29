@@ -44,21 +44,35 @@ def Canvas {
 	}
 
 	internal fun Linear(self, axis: model.Box, colors: model.Ramp) -> Brush {
-		let stops: Array[Stop, 5] = [At(0.0, colors.a, 1.0), At(0.25, colors.b, 1.0), At(0.5, colors.c, 1.0), At(0.75, colors.d, 1.0), At(1.0, colors.e, 1.0)]
-		let line: Array[F32, 4] = [axis.x as F32, axis.y as F32, axis.Right() as F32, axis.Bottom() as F32]
+		let stops: Array[Stop, 5] = [
+			At(0.0, colors.a, 1.0), At(0.25, colors.b, 1.0), At(0.5, colors.c, 1.0),
+			At(0.75, colors.d, 1.0), At(1.0, colors.e, 1.0),
+		]
+		let line: Array[F32, 4] = [
+			axis.x as F32, axis.y as F32, axis.Right() as F32, axis.Bottom() as F32,
+		]
 		self.Gradient(stops.AsPtr(), 5, line.AsPtr(), false)
 	}
 
 	internal fun Shade(self, r: model.Box, radius: F64, colors: model.Ramp, vertical: Bool) {
-		let axis = if vertical { model.Rect(r.x, r.y, 0.0, r.h) } else { r }
+		let axis = if vertical {
+			model.Rect(r.x, r.y, 0.0, r.h)
+		} else {
+			r
+		}
 		let brush = self.Linear(axis, colors)
 		self.Paint(r, radius, brush)
 		brush.Dispose()
 	}
 
 	internal fun Glow(self, x: F64, y: F64, rx: F64, ry: F64, rgb: I64, alpha: F64) {
-		if rx <= 0.0 || ry <= 0.0 || alpha <= 0.0 { return }
-		let stops: Array[Stop, 4] = [At(0.0, rgb, alpha), At(0.28, rgb, alpha * 0.67), At(0.65, rgb, alpha * 0.16), At(1.0, rgb, 0.0)]
+		if rx <= 0.0 || ry <= 0.0 || alpha <= 0.0 {
+			return
+		}
+		let stops: Array[Stop, 4] = [
+			At(0.0, rgb, alpha), At(0.28, rgb, alpha * 0.67), At(0.65, rgb, alpha * 0.16),
+			At(1.0, rgb, 0.0),
+		]
 		let radial: Array[F32, 6] = [x as F32, y as F32, 0.0, 0.0, rx as F32, ry as F32]
 		let brush = self.Gradient(stops.AsPtr(), 4, radial.AsPtr(), true)
 		self.Paint(model.Rect(x - rx, y - ry, rx * 2.0, ry * 2.0), 0.0, brush)

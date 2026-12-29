@@ -2,7 +2,7 @@
 @file:When(BuildTarget.OS == .Windows)
 @file:Unsafe
 
-import std.alloc
+import core.alloc
 import std.runtime
 import src.studio as st
 import src.graphics as gfx
@@ -12,23 +12,35 @@ import src.model
 import src.windows.output
 
 fun Smoke(hwnd: I64, host: ^Host) -> I64 {
-	if !Paint(hwnd, host) { return 21 }
+	if !Paint(hwnd, host) {
+		return 21
+	}
 	let s = host.s
-	if s.zones < 60 { return 22 }
+	if s.zones < 60 {
+		return 22
+	}
 	_ = WindowProc(hwnd, WM_KEYDOWN, 65, 0)
-	if s.held[60] != 1 && output.Ready(host.driver) { return 23 }
+	if s.held[60] != 1 && output.Ready(host.driver) {
+		return 23
+	}
 	sleep(45)
 	_ = WindowProc(hwnd, WM_KEYUP, 65, 0)
-	if s.held[60] != 0 { return 24 }
+	if s.held[60] != 0 {
+		return 24
+	}
 	_ = WindowProc(hwnd, WM_KEYDOWN, 32, 0)
 	for i in 0..4 {
 		st.SetTab(s, i as I32)
 		Animate(hwnd, host)
-		if !Paint(hwnd, host) { return 25 }
+		if !Paint(hwnd, host) {
+			return 25
+		}
 		sleep(31)
 	}
 	if output.Ready(host.driver) {
-		if !s.playing || output.Counters(host.driver, true) < 1 { return 26 }
+		if !s.playing || output.Counters(host.driver, true) < 1 {
+			return 26
+		}
 		Println("waveOut OK")
 	}
 	st.Stop(s)
@@ -40,7 +52,9 @@ fun Smoke(hwnd: I64, host: ^Host) -> I64 {
 internal fun Preview(dev: gfx.Device, s: ^st.Session, path: String, tab: I32) -> I64 {
 	let img = gfx.Bitmap(dev, 1440, 900)
 	defer img.Dispose()
-	if !img.canvas.Valid() { return 3 }
+	if !img.canvas.Valid() {
+		return 3
+	}
 	let e = audio.New(48000)
 	defer audio.Dispose(e)
 	e.playing = true
@@ -57,18 +71,22 @@ internal fun Preview(dev: gfx.Device, s: ^st.Session, path: String, tab: I32) ->
 	let c = img.canvas
 	c.Begin()
 	view.Draw(c, s)
-	if c.End() < 0 || !img.Save(path) { return 4 }
+	if c.End() < 0 || !img.Save(path) {
+		return 4
+	}
 	0
 }
 
 internal fun OpenPath(s: ^st.Session, file: String) -> Bool {
-	var path: Array[U16, 2048] = Array.Zero()
+	let path: Array[U16, 2048] = Array.Zero()
 	gfx.Wide(file, path.AsPtr(), 2048) > 0 && Read(s, path.AsPtr())
 }
 
 internal fun RenderProject(s: ^st.Session, file: String) -> I64 {
-	var path: Array[U16, 2048] = Array.Zero()
-	if gfx.Wide(file, path.AsPtr(), 2048) == 0 { return 8 }
+	let path: Array[U16, 2048] = Array.Zero()
+	if gfx.Wide(file, path.AsPtr(), 2048) == 0 {
+		return 8
+	}
 	let e = audio.New(48000)
 	defer audio.Dispose(e)
 	audio.Apply(e, s.song)
@@ -82,8 +100,10 @@ internal fun RenderProject(s: ^st.Session, file: String) -> I64 {
 }
 
 internal fun SaveProject(s: ^st.Session, file: String) -> I64 {
-	var path: Array[U16, 2048] = Array.Zero()
-	if gfx.Wide(file, path.AsPtr(), 2048) == 0 { return 8 }
+	let path: Array[U16, 2048] = Array.Zero()
+	if gfx.Wide(file, path.AsPtr(), 2048) == 0 {
+		return 8
+	}
 	st.StageSave(s)
 	if Write(path.AsPtr(), s.staging.data as *U8, model.BYTES as U32) {
 		0
@@ -129,10 +149,14 @@ fun Exercise(hwnd: I64, host: ^Host, file: String, frames: I64) -> I64 {
 		if s.alert == 3 {
 			ok = true
 		}
-		if !Paint(hwnd, host) { return 31 }
+		if !Paint(hwnd, host) {
+			return 31
+		}
 		i += 1
 	}
-	Println(I64ToString(i) + " frames, " + I64ToString(output.Counters(host.driver, false) - start) + " waveOut blocks")
-	if !ok { return 32 }
+	Println(i.ToString() + " frames, " + (output.Counters(host.driver, false) - start).ToString() + " waveOut blocks")
+	if !ok {
+		return 32
+	}
 	0
 }

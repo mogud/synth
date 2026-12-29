@@ -8,7 +8,9 @@ unsafe var unit: ?*audio.Engine = .None
 
 @Export("Init")
 pub fun Init(rate: I32) -> I32 {
-	if !audio.Supported(rate) || unit != .None { return 0 }
+	if !audio.Supported(rate) || unit != .None {
+		return 0
+	}
 	let e = audio.New(rate)
 	unit = .Some(e)
 	e.song.data as I32
@@ -69,7 +71,9 @@ pub fun WaveBytes(repeats: I32) -> I32 {
 
 @Export("Bounce")
 pub fun Bounce(repeats: I32) -> I32 {
-	if repeats < 1 || repeats > 4 { return 0 }
+	if repeats < 1 || repeats > 4 {
+		return 0
+	}
 	if let .Some(e) = unit {
 		return audio.Bounce(e, repeats) as I32
 	}

@@ -7,13 +7,27 @@ import std.strings
 import std.time
 
 fun Mime(file: String) -> String {
-	if file.EndsWith(".mjs") { return "application/javascript; charset=utf-8" }
-	if file.EndsWith(".json") { return "application/json; charset=utf-8" }
-	if file.EndsWith(".wasm") { return "application/wasm" }
-	if file.EndsWith(".png") { return "image/png" }
-	if file.EndsWith(".webp") { return "image/webp" }
-	if file.EndsWith(".svg") { return "image/svg+xml" }
-	if file.EndsWith(".css") { return "text/css; charset=utf-8" }
+	if file.EndsWith(".mjs") {
+		return "application/javascript; charset=utf-8"
+	}
+	if file.EndsWith(".json") {
+		return "application/json; charset=utf-8"
+	}
+	if file.EndsWith(".wasm") {
+		return "application/wasm"
+	}
+	if file.EndsWith(".png") {
+		return "image/png"
+	}
+	if file.EndsWith(".webp") {
+		return "image/webp"
+	}
+	if file.EndsWith(".svg") {
+		return "image/svg+xml"
+	}
+	if file.EndsWith(".css") {
+		return "text/css; charset=utf-8"
+	}
 	"text/html; charset=utf-8"
 }
 
@@ -30,7 +44,7 @@ fun Page(req: http.Request) -> http.Response {
 			file = file.Slice(0, i)
 			break
 		}
-		if c >= b'a' && c <= b'z' || c >= b'0' && c <= b'9' || c == b'-' || c == b'/' || c == b'.' {
+		if (c >= b'a' && c <= b'z') || (c >= b'0' && c <= b'9') || c == b'-' || c == b'/' || c == b'.' {
 			continue
 		}
 		return http.Response.NotFound("Invalid path")
@@ -66,11 +80,15 @@ fun Reply(stream: net.TcpStream) {
 	conn.SetWriteTimeout(time.Duration.FromMillis(10000))
 	var raw = ""
 	for !raw.Contains("\r\n\r\n") {
-		if raw.Len() >= 16384 { return }
+		if raw.Len() >= 16384 {
+			return
+		}
 		let buf: List[U8] = []
 		match conn.Read(buf, 4096) {
 			.Ok(n) => {
-				if n == 0 { return }
+				if n == 0 {
+					return
+				}
 				let chunk = StringBuilder.New()
 				for i in 0..n {
 					chunk.AppendByte(buf[i])
@@ -92,7 +110,9 @@ fun Reply(stream: net.TcpStream) {
 		for sent < end {
 			match conn.Write(wire.Slice(sent, end).Bytes()) {
 				.Ok(count) => {
-					if count == 0 { return }
+					if count == 0 {
+						return
+					}
 					sent += count
 				}
 				.Err(_) => {
@@ -115,7 +135,7 @@ fun Serve(port: I64) -> Unit ! String {
 	defer {
 		listener.Close()
 	}
-	Println("Lin Synth  http://127.0.0.1:" + I64ToString(port))
+	Println("Lin Synth  http://127.0.0.1:" + port.ToString())
 	for {
 		let conn = match listener.Accept() {
 			.Ok(s) => s
@@ -130,7 +150,7 @@ pub fun Main() -> I64 {
 	var port = 4176
 	let args = os.Args()
 	if args.Len() > 1 {
-		if let .Some(n) = I64.Parse(args[1]) {
+		if let .Some(n) = I64.Parse(args[1].Trim()) {
 			port = n
 		}
 	}

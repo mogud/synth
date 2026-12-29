@@ -4,7 +4,7 @@
 import std.fs
 import std.os
 import std.strings
-import std.alloc
+import core.alloc
 import src.audio
 import src.model
 
@@ -14,9 +14,15 @@ pub fun Main() -> I64 {
 		Println("render INDEX OUTPUT.wav [RATE]")
 		return 1
 	}
-	let index = I64.Parse(args[1]) ?? -1
-	let rate = if args.Len() >= 4 { I64.Parse(args[3]) ?? 0 } else { 48000 }
-	if !audio.Supported(rate as I32) || index < 0 || index > 3 { return 1 }
+	let index = I64.Parse(args[1].Trim()) ?? -1
+	let rate = if args.Len() >= 4 {
+		I64.Parse(args[3].Trim()) ?? 0
+	} else {
+		48000
+	}
+	if !audio.Supported(rate as I32) || index < 0 || index > 3 {
+		return 1
+	}
 	let e = audio.New(rate as I32)
 	defer audio.Dispose(e)
 	model.Load(e.song, index as I32)

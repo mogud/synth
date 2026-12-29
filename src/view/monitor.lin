@@ -80,7 +80,11 @@ fun Monitor(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 		"演奏就绪"
 	}
 	Text(c, R(x + 17.0, y - 11.0, 80.0, 22.0), status, 13, 600, led)
-	let timbre = if s.track == 3 { "鼓机" } else { model.PresetName(s.song.Read(s.track, model.PATCH)) }
+	let timbre = if s.track == 3 {
+		"鼓机"
+	} else {
+		model.PresetName(s.song.Read(s.track, model.PATCH))
+	}
 	Split(c, x + 87.0, y - 6.0, 12.0)
 	Text(c, R(x + 101.0, y - 11.0, 92.0, 22.0), timbre, 13, 500, 0xa2bec1)
 	if key > 0 {
@@ -89,13 +93,20 @@ fun Monitor(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 		Right(c, R(r.Right() - 100.0, y - 11.0, 57.0, 22.0), s.digits[freq], 14, 600, INK)
 		Right(c, R(r.Right() - 42.0, y - 11.0, 23.0, 22.0), "Hz", 12, 500, SOFT)
 	} else {
-		Right(c, R(x, y - 11.0, w, 22.0), if s.rate == 44100 {
-			"44.1 kHz   /   STEREO"
-		} else if s.rate == 48000 {
-			"48 kHz   /   STEREO"
-		} else {
-			"STEREO"
-		}, 12, 600, 0x87acb4)
+		Right(
+			c,
+			R(x, y - 11.0, w, 22.0),
+			if s.rate == 44100 {
+				"44.1 kHz   /   STEREO"
+			} else if s.rate == 48000 {
+				"48 kHz   /   STEREO"
+			} else {
+				"STEREO"
+			},
+			12,
+			600,
+			0x87acb4,
+		)
 	}
 	let area = R(x, r.y + 49.0, w, r.h - 86.0)
 	let split = w * 0.645

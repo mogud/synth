@@ -3,7 +3,7 @@
 @file:Unsafe
 
 import core.math
-import std.alloc
+import core.alloc
 import src.model
 
 internal const BLOCK: I32 = 2048
@@ -137,7 +137,11 @@ internal fun Configure(e: *Engine) {
 		c.decay = math.Exp(-3900.0 / (rate * s.Read(t, model.DECAY) as F64))
 		c.sustain = s.Read(t, model.SUSTAIN) as F64 * 0.01
 		c.release = math.Exp(-4600.0 / (rate * s.Read(t, model.RELEASE) as F64))
-		c.aim = if s.Audible(t) { s.Read(t, model.LEVEL) as F64 * 0.01 } else { 0.0 }
+		c.aim = if s.Audible(t) {
+			s.Read(t, model.LEVEL) as F64 * 0.01
+		} else {
+			0.0
+		}
 		c.pan = s.Read(t, model.PAN) as F64 * 0.01
 		c.echo = s.Read(t, model.DELAY) as F64 * 0.01
 		let f = s.Read(t, model.CUTOFF) as F64 * 0.01
@@ -151,7 +155,9 @@ internal fun Configure(e: *Engine) {
 	}
 	for j in 0..VOICES as I64 {
 		let v = e.voices + j
-		if v.gain <= 0.0 || v.track == 3 { continue }
+		if v.gain <= 0.0 || v.track == 3 {
+			continue
+		}
 		let c = e.channels + v.track
 		Tune(&v.a, c.a, e.pitch[v.key])
 		Tune(&v.b, c.b, e.pitch[v.key] * c.ratio)
@@ -243,5 +249,5 @@ internal fun Command(e: *Engine, command: I32, track: I32, key: I32, velocity: I
 }
 
 fun ValidKey(track: I32, key: I32) -> Bool {
-	track >= 0 && track < 3 && key >= 24 && key <= 96 || track == 3 && key >= 0 && key < 4
+	(track >= 0 && track < 3 && key >= 24 && key <= 96) || (track == 3 && key >= 0 && key < 4)
 }

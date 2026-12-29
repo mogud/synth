@@ -25,13 +25,20 @@ fun SoundBank(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 	}
 	let button = R(r.Right() - 115.0, r.y + 9.0, 101.0, 31.0)
 	let over = Touch(c, s, button, st.TAB, action)
-	Right(c, R(button.x, button.y, 78.0, button.h), if drum {
-		"编辑节奏"
-	} else if editing {
-		"钢琴卷帘"
-	} else {
-		"音色设计"
-	}, 13, 600, if over { INK } else { tint })
+	Right(
+		c,
+		R(button.x, button.y, 78.0, button.h),
+		if drum {
+			"编辑节奏"
+		} else if editing {
+			"钢琴卷帘"
+		} else {
+			"音色设计"
+		},
+		13,
+		600,
+		if over { INK } else { tint },
+	)
 	Chev(c, button.Right() - 12.0, button.Cy(), 1, tint)
 	if drum {
 		let stride = (w + 8.0) / 4.0
@@ -48,7 +55,14 @@ fun SoundBank(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 			})
 			c.Outline(pad.Inset(0.5), 7.5, GOLD, if active { 1.0 } else { 0.36 }, 1.0)
 			Middle(c, R(pad.x, pad.y + 13.0, pad.w, 24.0), s.digits[i + 1], 18, 700, if active { WELL } else { GOLD })
-			Middle(c, R(pad.x, pad.y + 39.0, pad.w, 29.0), model.DrumName(i as I32), 14, 600, if active { WELL } else { INK })
+			Middle(
+				c,
+				R(pad.x, pad.y + 39.0, pad.w, 29.0),
+				model.DrumName(i as I32),
+				14,
+				600,
+				if active { WELL } else { INK },
+			)
 		}
 	} else {
 		let stride = (w + 8.0) / 3.0
@@ -66,10 +80,21 @@ fun SoundBank(c: gfx.Canvas, s: ^st.Session, r: model.Box) {
 			}
 			c.Fill(b, 7.0, base)
 			c.Outline(b.Inset(0.5), 6.5, if enabled { tint } else { LINE }, if enabled { 0.94 } else { 0.66 }, 1.0)
-			let dx = if id == 3 || id == 4 || id == 5 { 46.0 } else { 40.0 }
+			let dx = if id == 3 || id == 4 || id == 5 {
+				46.0
+			} else {
+				40.0
+			}
 			let left = b.Cx() - dx
 			Shape(c, R(left, b.y + 12.0, 25.0, 16.0), id, if enabled { tint } else { 0x9caeb9 }, 1.45)
-			Text(c, R(left + 34.0, b.y, b.w - 40.0, b.h), model.PresetName(id), 14, 600, if enabled { tint } else { INK })
+			Text(
+				c,
+				R(left + 34.0, b.y, b.w - 40.0, b.h),
+				model.PresetName(id),
+				14,
+				600,
+				if enabled { tint } else { INK },
+			)
 		}
 	}
 	let stride = (w + 20.0) / 3.0

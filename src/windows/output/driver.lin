@@ -3,7 +3,7 @@
 @file:Unsafe
 
 import core.ffi
-import std.alloc
+import core.alloc
 import src.audio
 import src.model
 
@@ -43,7 +43,7 @@ fun Pump(address: I64) -> U32 {
 		}
 		let h = d.headers + next
 		// 只有未入队的头部才可重写。回调事件可能合并，按提交顺序排空所有可用缓冲。
-		if h.flags & 16 != 0 {
+		if (h.flags & 16) != 0 {
 			leave(d.lock)
 			_ = wait(d.event, 50)
 			continue
@@ -73,7 +73,9 @@ fun Pump(address: I64) -> U32 {
 
 fun Start(d: *Driver) -> Bool {
 	d.event = createEvent(0, 0, 0, 0)
-	if d.event == 0 { return false }
+	if d.event == 0 {
+		return false
+	}
 	// WAVE_FORMAT_PCM, 2 ch, 48 kHz, 192000 B/s, 4 B/frame, 16 bit, cbSize=0
 	let fmt: Array[U32, 5] = [0x00020001, 48000, 192000, 0x00100004, 0]
 	if waveOpen(&d.handle, 0xffffffff, fmt.AsPtr(), d.event, 0, 0x50000) != 0 {
@@ -83,12 +85,16 @@ fun Start(d: *Driver) -> Bool {
 		let h = d.headers + i
 		h.data = d.data + i * 2 * FRAMES as I64
 		h.bytes = (4 * FRAMES) as U32
-		if wavePrepare(d.handle, h, SizeOf[WaveHeader]() as U32) != 0 { return false }
+		if wavePrepare(d.handle, h, SizeOf[WaveHeader]() as U32) != 0 {
+			return false
+		}
 		d.prepared += 1
 	}
 	let proc = ffi.CFunc.Of(Pump)
 	d.thread = createThread(0, 0, proc as I64, d as I64, 0, 0)
-	if d.thread == 0 { return false }
+	if d.thread == 0 {
+		return false
+	}
 	_ = priority(d.thread, 1)
 	true
 }

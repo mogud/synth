@@ -18,7 +18,9 @@ pub fun Main() -> I64 {
 	sleep(620)
 	let blocks = output.Counters(d, false)
 	let samples = output.Counters(d, true)
-	Println(I64ToString(blocks) + " blocks, " + I64ToString(samples) + " non-zero samples")
-	if blocks < 24 || samples < 1000 || !output.Ready(d) { return 1 }
+	Println(blocks.ToString() + " blocks, " + samples.ToString() + " non-zero samples")
+	if blocks < 24 || samples < 1000 || !output.Ready(d) {
+		return 1
+	}
 	0
 }
