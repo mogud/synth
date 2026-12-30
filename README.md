@@ -50,7 +50,7 @@ WAV 统一为 48 kHz、16 位立体声。浏览器实时播放跟随设备采样
 
 ## 从源码运行
 
-需要 [just](https://github.com/casey/just)。在仓库根目录执行 `just setup`，下载并校验 Lin 0.22.0-rc.1 官方 SDK，安装在本工程的 `.lin/` 下。若已在 PATH 中安装对应版本的 Lin，可直接构建。
+需要 [just](https://github.com/casey/just)。在仓库根目录执行 `just setup`，下载并校验 Lin 0.22.0-rc.2 官方 SDK，安装在本工程的 `.lin/` 下。若已在 PATH 中安装对应版本的 Lin，可直接构建。
 
 ```sh
 just setup
